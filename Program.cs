@@ -24,17 +24,18 @@ builder.Services.AddSingleton(provider => new Client(url, key, options));
 
 // Add the Auth to the services
 builder.Services.AddAuthorization();
-var bytes = Encoding.UTF8.GetBytes(builder.Configuration["Authentication:JwtSecret"]!);
+string x = Environment.GetEnvironmentVariable("Authentication_JwtSecret");
+var bytes = Encoding.UTF8.GetBytes(x);
 
 //Adding bearer auth to th api
-builder.Services.AddAuthentication().AddJwtBearer(options => 
+builder.Services.AddAuthentication().AddJwtBearer(options =>
 {
     options.TokenValidationParameters = new TokenValidationParameters()
     {
-        ValidateIssuerSigningKey=true,
-        IssuerSigningKey= new SymmetricSecurityKey(bytes),
-        ValidAudience=builder.Configuration["Authentication:ValidAudience"],
-        ValidIssuer= builder.Configuration["Authentication:ValidIssuer"]
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = new SymmetricSecurityKey(bytes),
+        ValidAudience = builder.Configuration["Authentication:ValidAudience"],
+        ValidIssuer = builder.Configuration["Authentication:ValidIssuer"]
     };
 });
 
@@ -48,6 +49,8 @@ builder.Services.AddSwaggerGen();
 
 
 var app = builder.Build();
+
+app.MapGet("/", () => "Hello World!");
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

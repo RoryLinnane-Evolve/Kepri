@@ -37,7 +37,7 @@ namespace KepriAPI.Controllers
             {
                 Id = plant.Id,
                 PlantCodes = plant.PlantCodes,
-                UserId = plant.UserId,
+                
                 Latitude = plant.Latitude,
                 Longitude = plant.Longitude,
                 IpAddress = plant.IpAddress,
@@ -54,7 +54,7 @@ namespace KepriAPI.Controllers
         public async Task<IActionResult> Post([FromBody] PVPlant plant)
         {
             // Set the UserId to the authenticated user's ID
-            plant.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            //plant.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             
             var response = await _supabase.From<PVPlant>().Insert(plant);
             return Ok(response.Models.First().Id);

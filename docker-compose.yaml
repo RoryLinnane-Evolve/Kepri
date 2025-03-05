@@ -1,7 +1,6 @@
 version: "3.8"
 services:
   kepri-api: # Replace with your service name
-    image: wss44ckgcg8ossosw8cw8wog:33d40c38be0e9926bb4d96f437fda782b5bfa7c1
     ports:
       - "3000:3000"  #Or whatever port you have configured
     environment:

@@ -4,65 +4,71 @@ using System.Security.Claims;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Supabase;
-
-var builder = WebApplication.CreateBuilder(args);
-
-// Add services to the container.
-builder.Services.AddControllers();
-
-var url = builder.Configuration["Database:Url"]!;
-var key = builder.Configuration["Database:PublicKey"];
-var options = new SupabaseOptions
+try
 {
-    AutoRefreshToken = true,
-    AutoConnectRealtime = true,
-    // SessionHandler = new SupabaseSessionHandler() <-- This must be implemented by the developer
-};
+    var builder = WebApplication.CreateBuilder(args);
 
-// Note the creation as a singleton.
-builder.Services.AddSingleton(provider => new Client(url, key, options));
+    // Add services to the container.
+    builder.Services.AddControllers();
 
-// Add the Auth to the services
-builder.Services.AddAuthorization();
-string x = Environment.GetEnvironmentVariable("Authentication_JwtSecret");
-var bytes = Encoding.UTF8.GetBytes(x);
-
-//Adding bearer auth to th api
-builder.Services.AddAuthentication().AddJwtBearer(options =>
-{
-    options.TokenValidationParameters = new TokenValidationParameters()
+    var url = builder.Configuration["Database:Url"]!;
+    var key = builder.Configuration["Database:PublicKey"];
+    var options = new SupabaseOptions
     {
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = new SymmetricSecurityKey(bytes),
-        ValidAudience = builder.Configuration["Authentication:ValidAudience"],
-        ValidIssuer = builder.Configuration["Authentication:ValidIssuer"]
+        AutoRefreshToken = true,
+        AutoConnectRealtime = true,
+        // SessionHandler = new SupabaseSessionHandler() <-- This must be implemented by the developer
     };
-});
 
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+    // Note the creation as a singleton.
+    builder.Services.AddSingleton(provider => new Client(url, key, options));
 
-// Register the charging service
-//builder.Services.AddHostedService<ChargingAlgoService>();
+    // Add the Auth to the services
+    builder.Services.AddAuthorization();
+    string x = Environment.GetEnvironmentVariable("Authentication_JwtSecret");
+    var bytes = Encoding.UTF8.GetBytes(x);
+
+    //Adding bearer auth to th api
+    builder.Services.AddAuthentication().AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters()
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(bytes),
+            ValidAudience = builder.Configuration["Authentication:ValidAudience"],
+            ValidIssuer = builder.Configuration["Authentication:ValidIssuer"]
+        };
+    });
+
+    // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen();
+
+    // Register the charging service
+    //builder.Services.AddHostedService<ChargingAlgoService>();
 
 
 
-var app = builder.Build();
+    var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+    app.MapGet("/", () => "Hello World!");
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
+    // Configure the HTTP request pipeline.
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI();
+    }
+
+    app.UseHttpsRedirection();
+
+    app.UseAuthorization();
+
+    app.MapControllers();
+
+    app.Run();
 }
-
-app.UseHttpsRedirection();
-
-app.UseAuthorization();
-
-app.MapControllers();
-
-app.Run();
+catch (Exception ex)
+{
+    Console.WriteLine(ex.Message);
+}

@@ -4,14 +4,20 @@ using System.Security.Claims;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Supabase;
+using Microsoft.Extensions.Logging;
+
 try
 {
     var builder = WebApplication.CreateBuilder(args);
 
+    // Add logging
+    builder.Logging.ClearProviders();
+    builder.Logging.AddConsole();
+
     // Add services to the container.
     builder.Services.AddControllers();
 
-    var url = builder.Configuration["Database:Url"]!;
+    var url = builder.Configuration["Database:Url"];
     var key = builder.Configuration["Database:PublicKey"];
     var options = new SupabaseOptions
     {
@@ -25,19 +31,16 @@ try
 
     // Add the Auth to the services
     builder.Services.AddAuthorization();
-    string x;
-    try
-    {
-        x = builder.Configuration["Authentication:JwtSecret"];
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine("The JwtSecret couldnt be found");
-        return;
-    }
-    var bytes = Encoding.UTF8.GetBytes(x);
 
-    //Adding bearer auth to th api
+    string jwtSecret = builder.Configuration["Authentication:JwtSecret"];
+    if (string.IsNullOrEmpty(jwtSecret))
+    {
+        throw new InvalidOperationException("The JwtSecret is not set in the configuration.");
+    }
+
+    var bytes = Encoding.UTF8.GetBytes(jwtSecret);
+
+    // Adding bearer auth to the API
     builder.Services.AddAuthentication().AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters()
@@ -50,34 +53,25 @@ try
     });
 
     // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-    builder.Services.AddEndpointsApiExplorer();
-    builder.Services.AddSwaggerGen();
-
-    // Register the charging service
-    //builder.Services.AddHostedService<ChargingAlgoService>();
-
-
+    // builder.Services.AddEndpointsApiExplorer();
+    // builder.Services.AddSwaggerGen();
 
     var app = builder.Build();
-
-    app.MapGet("/", () => "Hello World!");
 
     // Configure the HTTP request pipeline.
     if (app.Environment.IsDevelopment())
     {
-        app.UseSwagger();
-        app.UseSwaggerUI();
+        app.UseDeveloperExceptionPage();
     }
 
     app.UseHttpsRedirection();
-
     app.UseAuthorization();
-
     app.MapControllers();
-
     app.Run();
 }
 catch (Exception ex)
 {
-    Console.WriteLine(ex.Message);
+    Console.WriteLine($"An error occurred: {ex.Message}");
+    Console.WriteLine(ex.StackTrace);
+    throw;
 }

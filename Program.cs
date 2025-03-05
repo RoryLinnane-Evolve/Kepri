@@ -25,7 +25,16 @@ try
 
     // Add the Auth to the services
     builder.Services.AddAuthorization();
-    string x = Environment.GetEnvironmentVariable("Authentication_JwtSecret");
+    string x;
+    try
+    {
+        x = builder.Configuration["Authentication:JwtSecret"];
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine("The JwtSecret couldnt be found");
+        return;
+    }
     var bytes = Encoding.UTF8.GetBytes(x);
 
     //Adding bearer auth to th api

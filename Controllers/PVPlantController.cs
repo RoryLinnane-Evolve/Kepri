@@ -37,7 +37,7 @@ namespace KepriAPI.Controllers
             {
                 Id = plant.Id,
                 PlantCodes = plant.PlantCodes,
-                
+
                 Latitude = plant.Latitude,
                 Longitude = plant.Longitude,
                 IpAddress = plant.IpAddress,
@@ -55,7 +55,7 @@ namespace KepriAPI.Controllers
         {
             // Set the UserId to the authenticated user's ID
             //plant.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            
+
             var response = await _supabase.From<PVPlant>().Insert(plant);
             return Ok(response.Models.First().Id);
         }

@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 using KepriAPI.Models.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using NuGet.Protocol;
+
 
 //using Microsoft.AspNetCore.Mvc;
 using Supabase;
@@ -21,43 +23,97 @@ namespace KepriAPI.Controllers
             _supabase = supabase;
         }
 
+        /// <summary>
+        /// Gets a plant by the plant Id
+        /// </summary>
+        /// <param name="plant_id"></param>
+        /// <returns></returns>
         [HttpGet]
         [Authorize]
-        public async Task<IResult> Get(int plant_id)
+        public async Task<IResult> Get(string plant_id)
         {
             var response = await _supabase.From<PVPlant>().Where(x => x.Id == plant_id).Get();
-            var plant = response.Models.FirstOrDefault();
-            if (plant is null)
-            {
-                return Results.NotFound();
-            }
+            return Results.Ok(response.Model.ToJson());
+        }
+    
+        /// <summary>
+        /// Gets all the plants related to an install by the id 
+        /// </summary>
+        /// <param name="install_id"></param>
+        /// <returns></returns>
+        [HttpGet]
+        [Authorize]
+        [Route("ByInstallId")]
+        public async Task<IResult> GetByInstallId(string install_id)
+        {
+            var response = await _supabase.From<PVPlant>().Where(x=>x.InstallId==install_id).Get();
+            return Results.Ok(response.Models.ToJson());
+        }
 
-
-            var plantResponse = new PVPlantResponse()
+        /// <summary>
+        /// Adds a plant to the db
+        /// </summary>
+        /// <param name="plant"></param>
+        /// <returns></returns>
+        [HttpPost]
+        [Authorize]
+        public async Task<IResult> Post([FromBody] CreatePVPlantRequest plant)
+        {            
+            var response = await _supabase.From<PVPlant>().Insert(new PVPlant()
             {
-                Id = plant.Id,
-                PlantCodes = plant.PlantCodes,
-                
                 Latitude = plant.Latitude,
                 Longitude = plant.Longitude,
                 IpAddress = plant.IpAddress,
                 SolcastApiKey = plant.SolcastApiKey,
                 SolcastResourceId = plant.SolcastResourceId,
-                CreatedAt = plant.CreatedAt
-            };
-
-            return Results.Ok(plantResponse);
+                PlantCodes = plant.PlantCodes,
+                InstallId = plant.InstallId,
+                Name = plant.Name,
+                Azimuth = plant.Azimuth,
+                Tilt = plant.Tilt,
+                InverterCapacityAC = plant.InverterCapacityAC,
+                PanelsCapacityDC = plant.PanelsCapacityDC,
+                BatteryCapacity = plant.BatteryCapacity,
+                BatteryChargeRate = plant.BatteryChargeSpeed,
+                BatteryDischargeRate = plant.BatteryDischargeSpeed,
+                CreatedAt = DateTime.Now
+            });
+            return Results.Ok(response.Model.Id);
         }
 
-        [HttpPost]
+        /// <summary>
+        /// Updates a PV plant in the database 
+        /// </summary>
+        /// <param name="plant"></param>
+        /// <returns></returns>
+        public async Task<IResult> Put([FromBody] PVPlant plant){
+            var response = await _supabase.From<PVPlant>().Update(plant);
+            return Results.Ok(response.Model.ToJson());
+        }
+
+        /// <summary>
+        /// Deletes a plant from the db based on the plant id
+        /// </summary>
+        /// <param name="plant_id"></param>
+        /// <returns></returns>
+        [HttpDelete]
         [Authorize]
-        public async Task<IActionResult> Post([FromBody] PVPlant plant)
-        {
-            // Set the UserId to the authenticated user's ID
-            //plant.UserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            
-            var response = await _supabase.From<PVPlant>().Insert(plant);
-            return Ok(response.Models.First().Id);
+        public async Task<IResult> Delete(string plant_id){
+            await _supabase.From<PVPlant>().Where(x => x.Id == plant_id).Delete();
+            return Results.Ok(plant_id);
         }
+
+        /// <summary>
+        /// Deletes the all the plants associated with the given install id
+        /// </summary>
+        /// <param name="install_id"></param>
+        /// <returns></returns>
+        [HttpDelete]
+        [Authorize]
+        [Route("ByInstallId")]
+        public async Task<IResult> DeleteByInstall(string install_id){
+            await _supabase.From<PVPlant>().Where(x=>x.InstallId==install_id).Delete();
+            return Results.Ok();
+        }       
     }
 }

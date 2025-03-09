@@ -53,8 +53,8 @@ try
     });
 
     // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-    // builder.Services.AddEndpointsApiExplorer();
-    // builder.Services.AddSwaggerGen();
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen();
 
     var app = builder.Build();
 
@@ -66,6 +66,18 @@ try
 
     app.UseHttpsRedirection();
     app.UseAuthorization();
+
+    // Enable middleware to serve generated Swagger as a JSON endpoint.
+    app.UseSwagger();
+
+    // Enable middleware to serve Swagger UI (HTML, JS, CSS, etc.),
+    // specifying the Swagger JSON endpoint.
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "KepriAPI V1");
+        c.RoutePrefix = string.Empty; // Set Swagger UI at the app's root
+    });
+
     app.MapControllers();
     app.Run();
 }

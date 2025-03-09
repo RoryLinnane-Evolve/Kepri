@@ -86,6 +86,8 @@ namespace KepriAPI.Controllers
         /// </summary>
         /// <param name="plant"></param>
         /// <returns></returns>
+        [HttpPut]
+        [Authorize]
         public async Task<IResult> Put([FromBody] PVPlant plant){
             var response = await _supabase.From<PVPlant>().Update(plant);
             return Results.Ok(response.Model.ToJson());

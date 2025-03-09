@@ -1,7 +1,6 @@
 // File: ChargingAlgoService.cs
 // Author: Rory Linnane
 // Date: 13/02/2025
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,20 +11,31 @@ using System;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Supabase;
+using KepriAPI.Models.Tables;
+using System.Globalization;
 
+/// <summary>
+/// This Currently only works for day rate/night rate energy plans
+/// </summary>
 public class ChargingAlgoService : IHostedService, IDisposable
 {
     private readonly ILogger<ChargingAlgoService> _logger;
-    //private readonly KepriAPIDbContext _context;
+    private readonly Client _supabase;
     private readonly HttpClient _httpClient;
-    private Timer _timer1;
-    private Timer _timer2;
+    private Timer _timer;
 
-    public ChargingAlgoService(ILogger<ChargingAlgoService> logger)
+    public ChargingAlgoService(ILogger<ChargingAlgoService> logger, Client supabase)
     {
         _logger = logger;
-        //_context = context;
-        _httpClient = new HttpClient();
+        _supabase = supabase;
+        HttpClientHandler handler = new(){
+            ServerCertificateCustomValidationCallback = (z,x,c,v)=>{
+                _logger.LogInformation("SSL error from Inverter api bypassed");
+                return true;
+            }
+        };
+        _httpClient = new HttpClient(handler);
     }
 
     /// <summary>
@@ -35,99 +45,173 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// <returns></returns>
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _logger.LogInformation("Timed Hosted Service running.");
+        _logger.LogInformation("Charge and discharge algorithm service started.");
 
-        //ScheduleTask(23, 0, Charge, ref _timer1); // Schedule Charge at 23:00
-        ScheduleTask(8, 0, Sell, ref _timer2); // Schedule Sell at 08:00
+        // Calculate the initial delay until 10 PM tonight
+        DateTime now = DateTime.Now;
+        DateTime tenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
+        if (now > tenPM)
+        {
+            tenPM = tenPM.AddDays(1);
+        }
+        TimeSpan initialDelay = tenPM - now;
+
+        // Set up the timer to run ScheduleAll at 10 PM every night
+        _timer = new Timer(async state => await ScheduleAll(), null, initialDelay, TimeSpan.FromHours(24));
 
         return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Schedules the task for a specific time of day
+    /// Schedules all actions for all inverters, runs daily at 10pm, the first signal will be sent to the inverters at 11pm
     /// </summary>
-    /// <param name="hour"></param>
-    /// <param name="minute"></param>
-    /// <param name="callback"></param>
-    /// <param name="timer"></param>
-    private void ScheduleTask(int hour, int minute, TimerCallback callback, ref Timer timer)
+    /// <returns></returns>
+    private async Task ScheduleAll()
     {
-        var now = DateTime.Now;
-        var scheduledTime = new DateTime(now.Year, now.Month, now.Day, hour, minute, 0);
-        if (now > scheduledTime)
+        var result = await _supabase.From<PVPlant>().Get();
+        DateTime elevenPM = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 23, 0, 0);
+        DateTime eightAMNextDay = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 8, 0, 0);
+
+        result.Models.ForEach((x) =>
         {
-            scheduledTime = scheduledTime.AddDays(1);
-        }
-        var initialDelay = scheduledTime - now;
-        timer = new Timer(callback, null, initialDelay, TimeSpan.FromHours(24)); // Run every 24 hours
+            _logger.Log(LogLevel.Information, $"Scheduling charge and discharge tasks for {x.Id}-{x.Name}.");
+            double forecastPower = GetForecastPowerForNextDay(x.SolcastResourceId, x.SolcastApiKey);
+            double charge_percentage = GetDesiredSOC(forecastPower);
+
+
+            //Figure out the times of the charge/discharge signals. 
+            double? firstnightlyChargeDuration = 0.8 * x.BatteryCapacity / x.InverterCapacityAC;
+            double? nightlyDischargeDuration = (charge_percentage - 9 * x.InverterCapacityAC) / (-2 * x.InverterCapacityAC);
+
+            if (firstnightlyChargeDuration is not null && nightlyDischargeDuration is not null)
+            {
+
+                _ = ScheduleAction(elevenPM, () => SetTargetSOC(x, 100));
+                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration), () => SetTargetSOC(x, 0));
+                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration) + TimeSpan.FromHours((double)nightlyDischargeDuration), () => SetTargetSOC(x, charge_percentage));
+                //Set battery to house and panels to grid !?!?!
+            }
+        });
     }
 
-    // / <summary>
-    // / Calculates the optimal amount to charge then sends a message to the inverter to charge to that amount 
-    // / </summary>
-    // / <param name="state"></param>
-    // private async void Charge(object state)
-    // {
-    //     _logger.LogInformation("Calculating optimal charge for all solar systems");
-    //     var panelSystems = await _context.PanelSystems.ToListAsync();
-    //     foreach (var panelSystem in panelSystems)
-    //     {
+    /// <summary>
+    /// Schedules an action to run at a specified time
+    /// </summary>
+    /// <param name="target">The time you want the action to run at</param>
+    /// <param name="action">The action you want to run</param>
+    /// <returns></returns>
+    static async Task ScheduleAction(DateTime target, Action action)
+    {
+        DateTime now = DateTime.Now;
 
-    //         //Find the optimal amount to charge the battery based on solcast forecast
-    //         //e.g solcast forecast 4kwh, battery capacity 10kwh, charge 6kwh
+        if (target < now)
+        {
+            Console.WriteLine("Target time is in the past. Scheduling for the next day.");
+            target = target.AddDays(1);
+        }
 
-    //         //I hit the limit on requests to the solcast api so I'm using a local file for now
-    //         double percentNeeded = (panelSystem.CapacityKw - GetForecastPowerForNextDay(resourceId: "", solcast_api_key: "")) / panelSystem.CapacityKw;
+        int delay = (int)(target - now).TotalMilliseconds;
+        await Task.Delay(delay);
+        action();
+        Console.WriteLine($"Executed function at {DateTime.Now:HH:mm:ss}");
+    }
+    private async Task SetTargetSOC(PVPlant plant, double TargetSoc)
+    {
+        string xsrf = GetToken("", "");
 
-    //         /*
-    //         **** SEND THE MESSAGE TO THE INVERTER TO CHARGE THE BATTERY ****
-    //         */
-    //         var message = new HttpRequestMessage(HttpMethod.Post, "http://");
-    //         message.Content = new StringContent($"", Encoding.UTF8, "application/json");
-    //         await _httpClient.SendAsync(
-    //             message
-    //         );
-    //     }
-    // }
+        StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\",\"controlType\":1,\"targetSOC\":{TargetSoc},\"dispatchSwitch\":0,\"powerDispatch\":5000,\"requestID\":{DateTimeOffset.Now.ToUnixTimeSeconds()}}}", Encoding.UTF8, "application/json");
+        content.Headers.Add("XSRF-TOKEN", xsrf);
+        var response = await _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", content);
+        if (response.IsSuccessStatusCode)
+            _logger.LogInformation($"Successfully sent task to {plant.Name} to charge/discharge to {TargetSoc}.");
+        else
+            _logger.LogError($"Failed to send task to {plant.Name} to charge/discharge to {TargetSoc}.");
+
+    }
 
     /// <summary>
-    /// Gets the forecast power from the solcast api 
+    /// Gets the forecast power from the solcast api
     /// </summary>
     /// <param name="resourceId">The resource Id of the PV plant on solcast</param>
     /// <param name="solcast_api_key">The individual users api key for solcast</param>
     /// <returns></returns>
-    // public double GetForecastPowerForNextDay(string resourceId, string solcast_api_key)
-    // {
-    //     double totalForecastEnergy = 0;
-    //     var response = _httpClient.GetAsync($"https://api.solcast.com.au/rooftop_sites/{resourceId}/forecasts?format=json&api_key={solcast_api_key}").Result;
-    //     string json = File.ReadAllText("../");//response.Content.ReadAsStringAsync().Result;
-
-    //     SolcastForecast forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
-    //     foreach (var f in forecast.Forecasts)
-    //     {
-
-    //         //If its between 8am and 11pm
-    //         if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 8, 30, 0) &&
-    //         f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 23, 0, 0))
-    //             totalForecastEnergy += f.PvEstimate * 0.5;
-    //     }
-    //     return totalForecastEnergy;
-    // }
-
-    /// <summary>
-    /// Gets the XSRF TOKEN from the fusionsolar server
-    /// </summary>
-    /// <returns></returns>
-
-
-    /// <summary>
-    /// Method that sends a signal to the inverter to discharge the battery back to the grid
-    /// </summary>
-    /// <param name="state"></param>
-    private async void Sell(object state)
+    public double GetForecastPowerForNextDay(string resourceId, string solcast_api_key)
     {
-        throw new NotImplementedException();
-        //Nothing for now
+        double totalForecastEnergy = 0;
+        var response = _httpClient.GetAsync($"https://api.solcast.com.au/rooftop_sites/{resourceId}/forecasts?format=json&api_key={solcast_api_key}").Result;
+        string json = response.Content.ReadAsStringAsync().Result;
+
+        SolcastForecast forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
+        foreach (var f in forecast.Forecasts)
+        {
+            //If its between 8am and 11pm
+            if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 8, 30, 0) &&
+            f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 23, 0, 0))
+                totalForecastEnergy += f.PvEstimate * 0.5;
+        }
+        return totalForecastEnergy;
+    }
+
+    /// <summary>
+    /// This method gets the xsrf token from the huawei fusion solar api needed to communicate with the huawei inverter
+    /// </summary>
+    /// <param name="userName">The username of the user, for the fusion solar platform</param>
+    /// <param name="systemCode">the systemCode or passord of the user for the fusion solar platform</param>
+    /// <returns></returns>
+    private string GetToken(string userName, string systemCode)
+    {
+
+        var url = "https://eu5.fusionsolar.huawei.com/thirdData/login";
+        var content = new StringContent($"{{\"userName\":\"{userName}\",\"systemCode\":\"{systemCode}\"}}", Encoding.UTF8, "application/json");
+
+        var response = _httpClient.PostAsync(url, content).Result;
+
+        if (response.IsSuccessStatusCode)
+        {
+            IEnumerable<string> tokens;
+            response.Headers.TryGetValues("xsrf-token", out tokens);
+            string token = tokens.First();
+            return token;
+        }
+        else
+        {
+            Console.WriteLine("Request failed with status code: " + response.StatusCode);
+            return response.StatusCode.ToString();
+        }
+    }
+
+    /// <summary>
+    /// This method calculates the desired battery percentage for when the day rate starts 
+    /// </summary>
+    /// <returns>the percentage the battery should charge to</returns>
+    private double GetDesiredSOC(double forecastPower)
+    {
+        double charge_percentage;
+        if (forecastPower > 40)
+        {
+            charge_percentage = 0;
+        }
+        else if (forecastPower < 40 & forecastPower > 35)
+        {
+            charge_percentage = 20;
+        }
+        else if (forecastPower < 35 & forecastPower > 30)
+        {
+            charge_percentage = 40;
+        }
+        else if (forecastPower < 30 & forecastPower > 25)
+        {
+            charge_percentage = 60;
+        }
+        else if (forecastPower < 25 & forecastPower > 20)
+        {
+            charge_percentage = 80;
+        }
+        else
+        {
+            charge_percentage = 100;
+        }
+        return charge_percentage;
     }
 
     /// <summary>
@@ -138,8 +222,6 @@ public class ChargingAlgoService : IHostedService, IDisposable
     public Task StopAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("Timed Hosted Service is stopping.");
-        _timer1?.Change(Timeout.Infinite, 0);
-        _timer2?.Change(Timeout.Infinite, 0);
         return Task.CompletedTask;
     }
 
@@ -148,7 +230,6 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// </summary>
     public void Dispose()
     {
-        _timer1?.Dispose();
-        _timer2?.Dispose();
+        _httpClient.Dispose();
     }
 }

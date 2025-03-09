@@ -1,6 +1,7 @@
 using KepriAPI.Models.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using NuGet.Protocol;
 using Supabase;
 
 namespace KepriAPI.Controllers
@@ -21,13 +22,13 @@ namespace KepriAPI.Controllers
         /// </summary>
         /// <param name="installer_id"></param>
         /// <returns></returns>
-        // [HttpGet]
-        // [Authorize]
-        // public async Task<IResult> Get(string installer_id)
-        // {
-        //     var response = await _supabase.From<Installer>().Where(x=>x.Id==installer_id).Get();
-        //     return Results.Ok(response.Models.FirstOrDefault());
-        // }
+        [HttpGet]
+        [Authorize]
+        public async Task<IResult> Get(string installer_id)
+        {
+            var response = await _supabase.From<Installer>().Where(x=>x.Id==installer_id).Get();
+            return Results.Ok(response.Model.ToJson());
+        }
 
         /// <summary>
         /// Gets all of the installers
@@ -35,10 +36,11 @@ namespace KepriAPI.Controllers
         /// <returns></returns>
         [HttpGet]
         [Authorize]
+        [Route("GetAll")]
         public async Task<IResult> Get()
         {
             var response = await _supabase.From<Installer>().Get();
-            return Results.Ok(response.Models);
+            return Results.Ok(response.Models.ToJson());
         }
 
         /// <summary>
@@ -48,7 +50,7 @@ namespace KepriAPI.Controllers
         /// <returns></returns>
         [HttpPost]
         [Authorize]
-        public async Task<IResult> InstallerSignUp([FromBody] CreateInstallerRequest new_installer)
+        public async Task<IResult> Post([FromBody] CreateInstallerRequest new_installer)
         {
             var session = await _supabase.Auth.SignUp(new_installer.Email, new_installer.Password);
             
@@ -66,17 +68,30 @@ namespace KepriAPI.Controllers
             return Results.Ok(session);
         }
 
+        /// <summary>
+        /// Updates an installer in the db
+        /// </summary>
+        /// <param name="installer"></param>
+        /// <returns></returns>
         [HttpPut]
         [Authorize]
-        public async Task<IResult> Put([FromBody] PVPlant plant)
+        public async Task<IResult> Put([FromBody] Installer installer)
         {
-            return Results.Ok();
+            var response = await _supabase.From<Installer>().Update(installer);
+            return Results.Ok(response.Model.ToJson());
         }
 
+        /// <summary>
+        /// Deletes an installer from the db ***WARNING. THIS DELETES ALL INSTALLS AND PLANTS RELATED TO THIS USER***
+        /// </summary>
+        /// <param name="installer_id"></param>
+        /// <returns></returns>
         [HttpDelete]
         [Authorize]
         public async Task<IResult> Delete(string installer_id)
         {
+            //
+            await _supabase.From<Installer>().Where(x=>x.Id==installer_id).Delete();
             return Results.Ok();
         }
     }

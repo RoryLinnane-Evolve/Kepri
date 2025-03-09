@@ -17,14 +17,23 @@ namespace KepriAPI.Controllers
             _supabase = supabase;
         }
 
+        /// <summary>
+        /// Gets the install based on the install id
+        /// </summary>
+        /// <param name="install_id"></param>
+        /// <returns></returns>
         [HttpGet]
         [Authorize]
         public async Task<IResult> Get(string install_id)
         {
             var response = await _supabase.From<Install>().Where(x => x.Id == install_id).Get();
-            return Results.Ok(response.Models.FirstOrDefault().ToJson());
+            return Results.Ok(response.Model.ToJson());
         }
 
+        /// <summary>
+        /// Gets all the install
+        /// </summary>
+        /// <returns></returns>
         [HttpGet]
         [Authorize]
         [Route("GetAll")]
@@ -34,6 +43,11 @@ namespace KepriAPI.Controllers
             return Ok(response.Models.ToJson());
         }
 
+        /// <summary>
+        /// Adds an install to the database
+        /// </summary>
+        /// <param name="install"></param>
+        /// <returns></returns>
         [HttpPost]
         [Authorize]
         public async Task<IResult> Post([FromBody] CreateInstallRequest install)
@@ -44,9 +58,14 @@ namespace KepriAPI.Controllers
                 CustomerId = install.CustomerId,
                 CreatedAt = DateTime.Now
             });
-            return Results.Ok(response.Model.Id);
+            return Results.Ok(response.Model.ToJson());
         }
 
+        /// <summary>
+        /// Updates an install in the db
+        /// </summary>
+        /// <param name="install"></param>
+        /// <returns></returns>
         [HttpPut]
         [Authorize]
         public async Task<IResult> Put([FromBody] Install install)
@@ -55,12 +74,18 @@ namespace KepriAPI.Controllers
             return Results.Ok(response.Model.ToJson());
         }
 
+        /// <summary>
+        /// Deletes an install in the db by the install id. ***WARNING. THIS DELETES ALL THE PLANTS OF THE INSTALL TOO***
+        /// </summary>
+        /// <param name="install_id"></param>
+        /// <returns></returns>
         [HttpDelete]
         [Authorize]
-        public async Task<IResult> Delete([FromBody] Install install)
+        public async Task<IResult> Delete(string install_id)
         {
-            var response = await _supabase.From<Install>().Delete(install);
-            return Results.Ok(response);
+            //Then deletes the install while also deleting plants of this install using cascade delete 
+            await _supabase.From<Install>().Where(x => x.Id == install_id).Delete();
+            return Results.Ok();
         }
     }
 }

@@ -7,7 +7,7 @@ namespace KepriAPI.Models.Tables;
 public class PVPlant : BaseModel
 {
     [PrimaryKey("id", false)]
-    public int Id { get; set; }
+    public string Id { get; set; }
 
     [Column("latitude")]
     public double? Latitude { get; set; }
@@ -31,7 +31,7 @@ public class PVPlant : BaseModel
     public string PlantCodes { get; set; }
 
     [Column("install_id")]
-    public Guid InstallId { get; set; }
+    public string InstallId { get; set; }
 
     [Column("name")]
     public string Name { get; set; }
@@ -66,7 +66,7 @@ public class CreatePVPlantRequest
     public string SolcastApiKey { get; set; }
     public string SolcastResourceId { get; set; }
     public string PlantCodes { get; set; }
-    public Guid InstallId { get; set; }
+    public string InstallId { get; set; }
     public string Name { get; set; }
     public int? Azimuth { get; set; }
     public int? Tilt { get; set; }
@@ -79,7 +79,7 @@ public class CreatePVPlantRequest
 
 public class PVPlantResponse : PVPlant
 {
-    public int Id { get; set; }
+    public string Id { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string IpAddress { get; set; }
@@ -87,7 +87,7 @@ public class PVPlantResponse : PVPlant
     public DateTime CreatedAt { get; set; }
     public string SolcastResourceId { get; set; }
     public string PlantCodes { get; set; }
-    public Guid InstallId { get; set; }
+    public string InstallId { get; set; }
     public string Name { get; set; }
     public int? Azimuth { get; set; }
     public int? Tilt { get; set; }

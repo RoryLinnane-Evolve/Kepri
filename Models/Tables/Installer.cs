@@ -1,10 +1,13 @@
 using Supabase.Postgrest.Attributes;
 using Supabase.Postgrest.Models;
 
-namespace KepriAPI.Models.Tables{
+namespace KepriAPI.Models.Tables
+{
     [Table("installers")]
-    public class Installer : BaseModel{
+    public class Installer : BaseModel
+    {
         [PrimaryKey("id")]
+        [Column("id")]
         public string Id { get; set; }
         [Column("company_name")]
         public string CompanyName { get; set; }

@@ -52,9 +52,21 @@ try
         };
     });
 
+    var  MyAllowSpecificOrigins = "_myAllowSpecificOrigins";
+    builder.Services.AddCors(options =>
+    {
+        options.AddPolicy(name: MyAllowSpecificOrigins,
+                        policy  =>
+                        {
+                            policy.WithOrigins("http://localhost:3000")
+                                .AllowAnyMethod()
+                                .AllowAnyHeader();
+                        });
+    });
     // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
+    
 
     var app = builder.Build();
 
@@ -69,6 +81,8 @@ try
 
     // Enable middleware to serve generated Swagger as a JSON endpoint.
     app.UseSwagger();
+    //allowing from frontend dev env
+    app.UseCors(MyAllowSpecificOrigins);
 
     // Enable middleware to serve Swagger UI (HTML, JS, CSS, etc.),
     // specifying the Swagger JSON endpoint.

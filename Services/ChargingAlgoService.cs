@@ -126,6 +126,7 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// <param name="state"></param>
     private async void Sell(object state)
     {
+        throw new NotImplementedException();
         //Nothing for now
     }
 

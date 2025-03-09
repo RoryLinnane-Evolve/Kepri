@@ -44,6 +44,20 @@ namespace KepriAPI.Controllers
         }
 
         /// <summary>
+        /// Gets all the installs based on the installers id
+        /// </summary>
+        /// <returns></returns>
+        [HttpGet]
+        [Authorize]
+        [Route("ByInstallerId")]
+        public async Task<IActionResult> GetByInstallerId(string installer_id)
+        {
+            var response = await _supabase.Rpc("get_installs_by_installer", new Dictionary<string, object> { { "installer_id_param", installer_id} });
+            return Ok(response.Content);
+        }
+
+
+        /// <summary>
         /// Adds an install to the database
         /// </summary>
         /// <param name="install"></param>

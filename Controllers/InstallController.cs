@@ -1,8 +1,10 @@
+using System.Data;
 using KepriAPI.Models.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NuGet.Protocol;
 using Supabase;
+using Dapper;
 
 namespace KepriAPI.Controllers
 {
@@ -11,10 +13,12 @@ namespace KepriAPI.Controllers
     public class InstallController : ControllerBase
     {
         private readonly Client _supabase;
+        private readonly IDbConnection _dbConnection;
 
-        public InstallController(Client supabase)
+        public InstallController(Client supabase, IDbConnection dbConnection)
         {
             _supabase = supabase;
+            _dbConnection = dbConnection;
         }
 
         /// <summary>
@@ -50,10 +54,53 @@ namespace KepriAPI.Controllers
         [HttpGet]
         [Authorize]
         [Route("ByInstallerId")]
-        public async Task<IActionResult> GetByInstallerId(string installer_id)
+        public async Task<IResult> GetByInstallerId(Guid installer_id)
         {
-            var response = await _supabase.Rpc("get_installs_by_installer", new Dictionary<string, object> { { "installer_id_param", installer_id} });
-            return Ok(response.Content);
+            try
+            {
+                Random r = new Random();
+                _dbConnection.Open();
+                int rev_gen = r.Next(0, 1000);
+                string sql = @"
+                SELECT 
+                    installs.id AS install_id,
+                    installs.installer_id,
+                    installs.customer_id,
+                    installs.created_at,
+                    installs.licensed,
+                    installs.expiry_date,
+                    @rev_gen AS rev_gen,
+                    customers.name AS customer_name,
+                    COUNT(pv_plants.id) AS pv_plants_count,
+                    first_plant.latitude AS first_plant_latitude,
+                    first_plant.longitude AS first_plant_longitude,
+                    first_plant.name AS first_plant_name
+                FROM installs
+                JOIN customers ON installs.customer_id = customers.id
+                LEFT JOIN pv_plants ON installs.id = pv_plants.install_id
+                LEFT JOIN LATERAL (
+                    SELECT latitude, longitude, name
+                    FROM pv_plants
+                    WHERE pv_plants.install_id = installs.id
+                    ORDER BY created_at ASC
+                    LIMIT 1
+                ) AS first_plant ON true
+                WHERE installs.installer_id = @installer_id
+                GROUP BY installs.id, installs.installer_id, installs.customer_id, installs.created_at, 
+                        installs.licensed, installs.expiry_date,  customers.name, 
+                        first_plant.latitude, first_plant.longitude, first_plant.name;
+                ";
+                var response = _dbConnection.Query(sql, new { installer_id, rev_gen });
+                return Results.Ok(response.ToList());
+            }
+            catch (Exception ex)
+            {
+                return Results.Problem(ex.Message);
+            }
+            finally
+            {
+                _dbConnection.Close();
+            }
         }
 
 

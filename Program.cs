@@ -5,6 +5,8 @@ using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Supabase;
 using Microsoft.Extensions.Logging;
+using Npgsql;
+using System.Data;
 
 try
 {
@@ -28,6 +30,7 @@ try
 
     // Note the creation as a singleton.
     builder.Services.AddSingleton(provider => new Client(url, key, options));
+    builder.Services.AddScoped<IDbConnection>(provider=>new NpgsqlConnection(builder.Configuration.GetConnectionString("DefaultConnection")));
 
     // Add the Auth to the services
     builder.Services.AddAuthorization();

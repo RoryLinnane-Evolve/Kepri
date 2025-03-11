@@ -14,11 +14,13 @@ namespace KepriAPI.Controllers
     {
         private readonly Client _supabase;
         private readonly IDbConnection _dbConnection;
+        private readonly ILogger<InstallController> _logger;
 
-        public InstallController(Client supabase, IDbConnection dbConnection)
+        public InstallController(Client supabase, IDbConnection dbConnection, ILogger<InstallController> logger)
         {
             _supabase = supabase;
             _dbConnection = dbConnection;
+            _logger = logger;
         }
 
         /// <summary>
@@ -30,8 +32,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Get(string install_id)
         {
-            var response = await _supabase.From<Install>().Where(x => x.Id == install_id).Get();
-            return Results.Ok(response.Model.ToJson());
+            try
+            {
+                var response = await _supabase.From<Install>().Where(x => x.Id == install_id).Get();
+                return Results.Ok(response.Model.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -43,8 +53,16 @@ namespace KepriAPI.Controllers
         [Route("GetAll")]
         public async Task<IActionResult> Get()
         {
-            var response = await _supabase.From<Install>().Get();
-            return Ok(response.Models.ToJson());
+            try
+            {
+                var response = await _supabase.From<Install>().Get();
+                return Ok(response.Models.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -95,6 +113,7 @@ namespace KepriAPI.Controllers
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
             finally
@@ -102,7 +121,6 @@ namespace KepriAPI.Controllers
                 _dbConnection.Close();
             }
         }
-
 
         /// <summary>
         /// Adds an install to the database
@@ -113,13 +131,21 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Post([FromBody] CreateInstallRequest install)
         {
-            var response = await _supabase.From<Install>().Insert(new Install()
+            try
             {
-                InstallerId = install.InstallerId,
-                CustomerId = install.CustomerId,
-                CreatedAt = DateTime.Now
-            });
-            return Results.Ok(response.Model.ToJson());
+                var response = await _supabase.From<Install>().Insert(new Install()
+                {
+                    InstallerId = install.InstallerId,
+                    CustomerId = install.CustomerId,
+                    CreatedAt = DateTime.Now
+                });
+                return Results.Ok(response.Model.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -131,8 +157,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Put([FromBody] Install install)
         {
-            var response = await _supabase.From<Install>().Update(install);
-            return Results.Ok(response.Model.ToJson());
+            try
+            {
+                var response = await _supabase.From<Install>().Update(install);
+                return Results.Ok(response.Model.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -144,9 +178,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Delete(string install_id)
         {
-            //Then deletes the install while also deleting plants of this install using cascade delete 
-            await _supabase.From<Install>().Where(x => x.Id == install_id).Delete();
-            return Results.Ok();
+            try
+            {
+                await _supabase.From<Install>().Where(x => x.Id == install_id).Delete();
+                return Results.Ok();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
     }
 }

@@ -11,10 +11,12 @@ namespace KepriAPI.Controllers
     public class CustomerController : ControllerBase
     {
         private readonly Client _supabase;
+        private readonly ILogger<CustomerController> _logger;
 
-        public CustomerController(Client supabase)
+        public CustomerController(Client supabase, ILogger<CustomerController> logger)
         {
             _supabase = supabase;
+            _logger=logger;
         }
 
         /// <summary>
@@ -26,8 +28,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Get(string customer_id)
         {
-            var response = await _supabase.From<Customer>().Where(x=>x.Id==customer_id).Get();
-            return Results.Ok(response.Models.FirstOrDefault().ToJson());
+            try
+            {
+                var response = await _supabase.From<Customer>().Where(x => x.Id == customer_id).Get();
+                return Results.Ok(response.Models.FirstOrDefault().ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -39,8 +49,16 @@ namespace KepriAPI.Controllers
         [Route("GetAll")]
         public async Task<IResult> Get()
         {
-            var response = await _supabase.From<Customer>().Get();
-            return Results.Ok(response.Models.ToJson());
+            try
+            {
+                var response = await _supabase.From<Customer>().Get();
+                return Results.Ok(response.Models.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -52,22 +70,31 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Post([FromBody] CreateCustomerRequest new_customer)
         {
-
-            
-            var session = await _supabase.Auth.SignUp(new_customer.Email, new_customer.Password);
-            
-            if(session is not null)
+            try
             {
-                await _supabase.From<Customer>().Insert(new Customer(){
-                    Id=session.User.Id,
-                    Name=new_customer.Name,
-                    CreatedAt=DateTime.Now
-                });
-            } else{
-                return Results.Problem(session.ToJson());
-            }
+                var session = await _supabase.Auth.SignUp(new_customer.Email, new_customer.Password);
 
-            return Results.Ok(session.ToJson());
+                if (session is not null)
+                {
+                    await _supabase.From<Customer>().Insert(new Customer()
+                    {
+                        Id = session.User.Id,
+                        Name = new_customer.Name,
+                        CreatedAt = DateTime.Now
+                    });
+                }
+                else
+                {
+                    return Results.Problem(session.ToJson());
+                }
+
+                return Results.Ok(session.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -79,8 +106,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Put([FromBody] Customer customer)
         {
-            var response = await _supabase.From<Customer>().Update(customer);
-            return Results.Ok(response.Models.FirstOrDefault().ToJson());
+            try
+            {
+                var response = await _supabase.From<Customer>().Update(customer);
+                return Results.Ok(response.Models.FirstOrDefault().ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -92,9 +127,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Delete(string customer_id)
         {
-            //Delets the plants relating to it aswell as the customer
-            await _supabase.From<Customer>().Where(x=>x.Id==customer_id).Delete();
-            return Results.Ok();
+            try
+            {
+                await _supabase.From<Customer>().Where(x => x.Id == customer_id).Delete();
+                return Results.Ok();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
     }
 }

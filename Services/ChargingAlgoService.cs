@@ -115,6 +115,13 @@ public class ChargingAlgoService : IHostedService, IDisposable
         action();
         Console.WriteLine($"Executed function at {DateTime.Now:HH:mm:ss}");
     }
+
+    /// <summary>
+    /// Sends a request to the inverter to set the target charge percentage to a certain level
+    /// </summary>
+    /// <param name="plant"></param>
+    /// <param name="TargetSoc">The target charge percentage for the given plant</param>
+    /// <returns></returns>
     private async Task SetTargetSOC(PVPlant plant, double TargetSoc)
     {
         string xsrf = GetToken("", "");

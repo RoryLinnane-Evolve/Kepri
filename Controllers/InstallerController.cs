@@ -11,9 +11,11 @@ namespace KepriAPI.Controllers
     public class InstallerController : ControllerBase
     {
         private readonly Client _supabase;
+        private readonly ILogger<InstallerController> _logger;
 
-        public InstallerController(Client supabase)
+        public InstallerController(Client supabase, ILogger<InstallerController> logger)
         {
+            _logger = logger;
             _supabase = supabase;
         }
 
@@ -26,8 +28,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Get(string installer_id)
         {
-            var response = await _supabase.From<Installer>().Where(x=>x.Id==installer_id).Get();
-            return Results.Ok(response.Model.ToJson());
+            try
+            {
+                var response = await _supabase.From<Installer>().Where(x => x.Id == installer_id).Get();
+                return Results.Ok(response.Model.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -39,8 +49,16 @@ namespace KepriAPI.Controllers
         [Route("GetAll")]
         public async Task<IResult> Get()
         {
-            var response = await _supabase.From<Installer>().Get();
-            return Results.Ok(response.Models.ToJson());
+            try
+            {
+                var response = await _supabase.From<Installer>().Get();
+                return Results.Ok(response.Models.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -52,20 +70,31 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Post([FromBody] CreateInstallerRequest new_installer)
         {
-            var session = await _supabase.Auth.SignUp(new_installer.Email, new_installer.Password);
-            
-            if(session is not null)
+            try
             {
-                await _supabase.From<Installer>().Insert(new Installer(){
-                    Id=session.User!.Id!,
-                    CompanyName=new_installer.CompanyName,
-                    RepresentativeName = new_installer.RepresentativeName,
-                    RegistrationId = new_installer.RegistrationId
-                });
-            } else{
-                return Results.Problem(session.ToString());
+                var session = await _supabase.Auth.SignUp(new_installer.Email, new_installer.Password);
+
+                if (session is not null)
+                {
+                    await _supabase.From<Installer>().Insert(new Installer()
+                    {
+                        Id = session.User!.Id!,
+                        CompanyName = new_installer.CompanyName,
+                        RepresentativeName = new_installer.RepresentativeName,
+                        RegistrationId = new_installer.RegistrationId
+                    });
+                }
+                else
+                {
+                    return Results.Problem(session.ToString());
+                }
+                return Results.Ok(session);
             }
-            return Results.Ok(session);
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.BadRequest(ex.Message.ToString());
+            }
         }
 
         /// <summary>
@@ -77,8 +106,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Put([FromBody] Installer installer)
         {
-            var response = await _supabase.From<Installer>().Update(installer);
-            return Results.Ok(response.Model.ToJson());
+            try
+            {
+                var response = await _supabase.From<Installer>().Update(installer);
+                return Results.Ok(response.Model.ToJson());
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
 
         /// <summary>
@@ -90,9 +127,16 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Delete(string installer_id)
         {
-            //
-            await _supabase.From<Installer>().Where(x=>x.Id==installer_id).Delete();
-            return Results.Ok();
+            try
+            {
+                await _supabase.From<Installer>().Where(x => x.Id == installer_id).Delete();
+                return Results.Ok();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
         }
     }
 }

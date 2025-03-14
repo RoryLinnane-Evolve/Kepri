@@ -92,12 +92,13 @@ namespace KepriAPI.Controllers
                     COUNT(pv_plants.id) AS pv_plants_count,
                     first_plant.latitude AS first_plant_latitude,
                     first_plant.longitude AS first_plant_longitude,
+                    first_plant.address AS first_plant_address,
                     first_plant.name AS first_plant_name
                 FROM installs
                 JOIN customers ON installs.customer_id = customers.id
                 LEFT JOIN pv_plants ON installs.id = pv_plants.install_id
                 LEFT JOIN LATERAL (
-                    SELECT latitude, longitude, name
+                    SELECT latitude, longitude, name, address
                     FROM pv_plants
                     WHERE pv_plants.install_id = installs.id
                     ORDER BY created_at ASC
@@ -106,7 +107,7 @@ namespace KepriAPI.Controllers
                 WHERE installs.installer_id = @installer_id
                 GROUP BY installs.id, installs.installer_id, installs.customer_id, installs.created_at, 
                         installs.licensed, installs.expiry_date,  customers.name, 
-                        first_plant.latitude, first_plant.longitude, first_plant.name;
+                        first_plant.latitude, first_plant.longitude, first_plant.name, first_plant.address;
                 ";
                 var response = _dbConnection.Query(sql, new { installer_id, rev_gen });
                 return Results.Ok(response.ToList());

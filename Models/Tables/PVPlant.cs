@@ -35,6 +35,8 @@ public class PVPlant : BaseModel
 
     [Column("name")]
     public string Name { get; set; }
+    [Column("address")]
+    public string Address { get; set; }
 
     [Column("azimuth")]
     public int? Azimuth { get; set; }
@@ -68,6 +70,7 @@ public class CreatePVPlantRequest
     public string PlantCodes { get; set; }
     public string InstallId { get; set; }
     public string Name { get; set; }
+    public string Address { get; set; }
     public int? Azimuth { get; set; }
     public int? Tilt { get; set; }
     public double? InverterCapacityAC { get; set; }
@@ -89,6 +92,7 @@ public class PVPlantResponse : PVPlant
     public string PlantCodes { get; set; }
     public string InstallId { get; set; }
     public string Name { get; set; }
+    public string Address { get; set; }
     public int? Azimuth { get; set; }
     public int? Tilt { get; set; }
     public double? InverterCapacityAC { get; set; }
@@ -96,4 +100,16 @@ public class PVPlantResponse : PVPlant
     public double? BatteryCapacity { get; set; }
     public double? BatteryChargeSpeed { get; set; }
     public double? BatteryDischargeSpeed { get; set; }
+}
+
+public class DayNNightPVPlantSimulationRequest
+{
+    public double InverterCapacityAC { get; set; }
+    public double BatteryCapacity { get; set; }
+    public double Efficiency { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public double DayRatePrice { get; set; }
+    public double SellRatePrice { get; set; }
+    public double NightRatePrice { get; set; }
 }

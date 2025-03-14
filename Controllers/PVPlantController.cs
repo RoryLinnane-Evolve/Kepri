@@ -86,6 +86,7 @@ namespace KepriAPI.Controllers
                     PlantCodes = plant.PlantCodes,
                     InstallId = plant.InstallId,
                     Name = plant.Name,
+                    Address=plant.Address,
                     Azimuth = plant.Azimuth,
                     Tilt = plant.Tilt,
                     InverterCapacityAC = plant.InverterCapacityAC,

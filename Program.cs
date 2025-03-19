@@ -7,6 +7,8 @@ using Supabase;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using System.Data;
+using KepriAPI.Services.Caching;
+using KepriAPI.Services;
 
 try
 {
@@ -31,7 +33,7 @@ try
     // Note the creation as a singleton.
     builder.Services.AddSingleton(provider => new Client(url, key, options));
     builder.Services.AddScoped<IDbConnection>(provider=>new NpgsqlConnection(builder.Configuration.GetConnectionString("DefaultConnection")));
-
+    builder.Services.AddHostedService<AnalyticsCollectionService>();
     // Add the Auth to the services
     builder.Services.AddAuthorization();
 
@@ -69,6 +71,12 @@ try
     // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
+    builder.Services.AddStackExchangeRedisCache(options=>{
+        options.Configuration=builder.Configuration.GetConnectionString("Redis");
+        options.InstanceName="KepriCache";
+    });
+    
+    builder.Services.AddScoped<IRedisCacheService,RedisCacheService>();
     
 
     var app = builder.Build();

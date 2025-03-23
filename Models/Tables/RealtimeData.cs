@@ -12,9 +12,9 @@ public class RealTimeData : BaseModel
     public string PlantId { get; set; }
     [Column("timestamp")]
     public DateTime TimeStamp { get; set; }
-    [Column("battery_DOD")]
+    [Column("battery_dod")]
     public double BatteryDOD { get; set; }
-    [Column("battery_SOC")]
+    [Column("battery_soc")]
     public double BatterySOC { get; set; }
     [Column("load_power")]
     public double LoadPower { get; set; }

@@ -70,7 +70,6 @@ public class CreatePVPlantRequest
     public string PlantCodes { get; set; }
     public string InstallId { get; set; }
     public string Name { get; set; }
-    public string Address { get; set; }
     public int? Azimuth { get; set; }
     public int? Tilt { get; set; }
     public double? InverterCapacityAC { get; set; }
@@ -80,7 +79,7 @@ public class CreatePVPlantRequest
     public double? BatteryDischargeSpeed { get; set; }
 }
 
-public class PVPlantResponse : PVPlant
+public class PVPlantResponse
 {
     public string Id { get; set; }
     public double? Latitude { get; set; }

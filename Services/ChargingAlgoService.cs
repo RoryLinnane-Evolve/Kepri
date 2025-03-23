@@ -14,7 +14,10 @@ using System.Threading.Tasks;
 using Supabase;
 using KepriAPI.Models.Tables;
 using System.Globalization;
+using Microsoft.IdentityModel.Tokens;
+using static KepriAPI.Utils;
 
+namespace KepriAPI.Services;
 /// <summary>
 /// This Currently only works for day rate/night rate energy plans
 /// </summary>
@@ -29,13 +32,16 @@ public class ChargingAlgoService : IHostedService, IDisposable
     {
         _logger = logger;
         _supabase = supabase;
-        HttpClientHandler handler = new(){
-            ServerCertificateCustomValidationCallback = (z,x,c,v)=>{
+        HttpClientHandler handler = new()
+        {
+            ServerCertificateCustomValidationCallback = (z, x, c, v) =>
+            {
                 _logger.LogInformation("SSL error from Inverter api bypassed");
                 return true;
             }
         };
         _httpClient = new HttpClient(handler);
+        
     }
 
     /// <summary>
@@ -81,14 +87,14 @@ public class ChargingAlgoService : IHostedService, IDisposable
 
             //Figure out the times of the charge/discharge signals. 
             double? firstnightlyChargeDuration = 0.8 * x.BatteryCapacity / x.InverterCapacityAC;
-            double? nightlyDischargeDuration = (charge_percentage - 9 * x.InverterCapacityAC) / (-2 * x.InverterCapacityAC);
+            double? nightlyDischargeDuration = (charge_percentage * x.BatteryCapacity - 9 * x.InverterCapacityAC) / (-2 * x.InverterCapacityAC);
 
             if (firstnightlyChargeDuration is not null && nightlyDischargeDuration is not null)
             {
 
-                _ = ScheduleAction(elevenPM, () => SetTargetSOC(x, 100));
-                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration), () => SetTargetSOC(x, 0));
-                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration) + TimeSpan.FromHours((double)nightlyDischargeDuration), () => SetTargetSOC(x, charge_percentage));
+                _ = ScheduleAction(elevenPM, () => _ = SetTargetSOC(x, 100));
+                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration), () => _ = SetTargetSOC(x, 0));
+                _ = ScheduleAction(elevenPM + TimeSpan.FromHours((double)firstnightlyChargeDuration) + TimeSpan.FromHours((double)nightlyDischargeDuration), () => _ = SetTargetSOC(x, charge_percentage));
                 //Set battery to house and panels to grid !?!?!
             }
         });
@@ -124,7 +130,7 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// <returns></returns>
     private async Task SetTargetSOC(PVPlant plant, double TargetSoc)
     {
-        string xsrf = GetToken("", "");
+        string xsrf = GetInverterToken("", "", _httpClient);
 
         StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\",\"controlType\":1,\"targetSOC\":{TargetSoc},\"dispatchSwitch\":0,\"powerDispatch\":5000,\"requestID\":{DateTimeOffset.Now.ToUnixTimeSeconds()}}}", Encoding.UTF8, "application/json");
         content.Headers.Add("XSRF-TOKEN", xsrf);
@@ -160,38 +166,10 @@ public class ChargingAlgoService : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// This method gets the xsrf token from the huawei fusion solar api needed to communicate with the huawei inverter
-    /// </summary>
-    /// <param name="userName">The username of the user, for the fusion solar platform</param>
-    /// <param name="systemCode">the systemCode or passord of the user for the fusion solar platform</param>
-    /// <returns></returns>
-    private string GetToken(string userName, string systemCode)
-    {
-
-        var url = "https://eu5.fusionsolar.huawei.com/thirdData/login";
-        var content = new StringContent($"{{\"userName\":\"{userName}\",\"systemCode\":\"{systemCode}\"}}", Encoding.UTF8, "application/json");
-
-        var response = _httpClient.PostAsync(url, content).Result;
-
-        if (response.IsSuccessStatusCode)
-        {
-            IEnumerable<string> tokens;
-            response.Headers.TryGetValues("xsrf-token", out tokens);
-            string token = tokens.First();
-            return token;
-        }
-        else
-        {
-            Console.WriteLine("Request failed with status code: " + response.StatusCode);
-            return response.StatusCode.ToString();
-        }
-    }
-
-    /// <summary>
     /// This method calculates the desired battery percentage for when the day rate starts 
     /// </summary>
     /// <returns>the percentage the battery should charge to</returns>
-    private double GetDesiredSOC(double forecastPower)
+    public static double GetDesiredSOC(double forecastPower)
     {
         double charge_percentage;
         if (forecastPower > 40)

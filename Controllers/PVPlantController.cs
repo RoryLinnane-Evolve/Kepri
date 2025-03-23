@@ -1,5 +1,8 @@
+using System.Configuration;
 using System.Net.WebSockets;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using KepriAPI.Models.Tables;
 using Microsoft.AspNetCore.Authorization;
@@ -15,11 +18,15 @@ namespace KepriAPI.Controllers
     {
         private readonly Client _supabase;
         private readonly ILogger<PVPlantController> _logger;
+        private readonly HttpClient _httpClient;
+        private readonly IConfiguration _configuration;
 
-        public PVPlantController(Client supabase, ILogger<PVPlantController> logger)
+        public PVPlantController(Client supabase, ILogger<PVPlantController> logger, IConfiguration configuration)
         {
             _supabase = supabase;
             _logger = logger;
+            _configuration = configuration;
+            _httpClient = new HttpClient();
         }
 
         /// <summary>
@@ -74,9 +81,15 @@ namespace KepriAPI.Controllers
         [Authorize]
         public async Task<IResult> Post([FromBody] CreatePVPlantRequest plant)
         {
+            if (plant is null)
+            {
+                return Results.BadRequest("Plant contains null values.");
+            }
+
             try
             {
-                var response = await _supabase.From<PVPlant>().Insert(new PVPlant()
+                // Create the PVPlant object to insert
+                var plantToInsert = new PVPlant
                 {
                     Latitude = plant.Latitude,
                     Longitude = plant.Longitude,
@@ -86,7 +99,6 @@ namespace KepriAPI.Controllers
                     PlantCodes = plant.PlantCodes,
                     InstallId = plant.InstallId,
                     Name = plant.Name,
-                    Address=plant.Address,
                     Azimuth = plant.Azimuth,
                     Tilt = plant.Tilt,
                     InverterCapacityAC = plant.InverterCapacityAC,
@@ -95,13 +107,40 @@ namespace KepriAPI.Controllers
                     BatteryChargeRate = plant.BatteryChargeSpeed,
                     BatteryDischargeRate = plant.BatteryDischargeSpeed,
                     CreatedAt = DateTime.Now
-                });
-                return Results.Ok(response.Model.Id);
+                };
+
+                // Fetch the address using Geoapify API
+                string apikey = _configuration["Geoapify:ApiKey"];
+                var geoApiUrl = $"https://api.geoapify.com/v1/geocode/reverse?lat={plant.Latitude}&lon={plant.Longitude}&apiKey={apikey}";
+                var response = await _httpClient.GetAsync(geoApiUrl);
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var responseContent = await response.Content.ReadAsStringAsync();
+                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                    var geoLocationResponse = JsonSerializer.Deserialize<GeoLocationResponse>(responseContent, options);
+
+                    plantToInsert.Address = geoLocationResponse?.Features?.FirstOrDefault()?.Properties?.City ?? "";
+                }
+                else
+                {
+                    plantToInsert.Address = "";
+                }
+
+                // Insert the plant into the database
+                var result = await _supabase.From<PVPlant>().Insert(plantToInsert);
+
+                if (result.Model is not null)
+                {
+                    return Results.Ok(result.Model.Id);
+                }
+
+                return Results.Problem("Error adding to the database.");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
-                return Results.Problem(ex.Message);
+                _logger.LogError(ex, "An error occurred while adding the PV plant.");
+                return Results.Problem("An unexpected error occurred.");
             }
         }
 
@@ -168,5 +207,25 @@ namespace KepriAPI.Controllers
                 return Results.Problem(ex.Message);
             }
         }
+    }
+    public class GeoLocationResponse
+    {
+        [JsonPropertyName("features")]
+        public List<Feature> Features { get; set; }
+    }
+
+    public class Feature
+    {
+        [JsonPropertyName("properties")]
+        public Properties Properties { get; set; }
+    }
+
+    public class Properties
+    {
+        [JsonPropertyName("city")]
+        public string City { get; set; }
+
+        [JsonPropertyName("formatted")]
+        public string FormattedAddress { get; set; }
     }
 }

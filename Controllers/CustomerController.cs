@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NuGet.Protocol;
 using Supabase;
+using Supabase.Gotrue;
 
 namespace KepriAPI.Controllers
 {
@@ -10,10 +11,10 @@ namespace KepriAPI.Controllers
     [Route("api/[controller]")]
     public class CustomerController : ControllerBase
     {
-        private readonly Client _supabase;
+        private readonly Supabase.Client _supabase;
         private readonly ILogger<CustomerController> _logger;
 
-        public CustomerController(Client supabase, ILogger<CustomerController> logger)
+        public CustomerController(Supabase.Client supabase, ILogger<CustomerController> logger)
         {
             _supabase = supabase;
             _logger=logger;
@@ -88,7 +89,7 @@ namespace KepriAPI.Controllers
                     return Results.Problem(session.ToJson());
                 }
 
-                return Results.Ok(session.ToJson());
+                return Results.Ok(new {userId=session.User.Id});
             }
             catch (Exception ex)
             {

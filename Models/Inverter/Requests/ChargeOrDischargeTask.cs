@@ -25,7 +25,12 @@ namespace KepriAPI.Models.Inverter.Requests
                 new ChargeOrDischargeTaskItem(plant, jobType, minutes),
             ];
         }
-        private class ChargeOrDischargeTaskItem
+        
+        public ChargeOrDischargeTaskItem GetTask()
+        {
+            return tasks.FirstOrDefault();
+        }
+        public class ChargeOrDischargeTaskItem
         {
             public string plantCodes { get; set; }
             public int dispatchSwitch { get; set; }
@@ -43,7 +48,7 @@ namespace KepriAPI.Models.Inverter.Requests
                         this.powerDispatch = (int)(plant.BatteryChargeRate! * 1000);
                         break;
                     case JobType.DISCHARGE:
-                        this.powerDispatch = -(int)(plant.BatteryDischargeRate! * 1000);
+                        this.powerDispatch = (int)(plant.BatteryDischargeRate! * 1000);
                         break;
                 }
                 this.plantCodes = plant.PlantCodes;
@@ -52,7 +57,7 @@ namespace KepriAPI.Models.Inverter.Requests
                 this.dispatchSwitch = (int)jobType;
             }
         }
-
+        
     }
 
     public enum JobType

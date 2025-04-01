@@ -18,7 +18,7 @@ namespace KepriAPI.Services
         private readonly Client _supabase;
         private readonly ILogger<AnalyticsCollectionService> _logger;
         private readonly IServiceProvider _serviceProvider;
-        private PeriodicTimer _timer = new(TimeSpan.FromMinutes(1));
+        private PeriodicTimer _timer = new(TimeSpan.FromMinutes(5));
         private readonly HttpClient httpClient;
 
         public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider)

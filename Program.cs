@@ -54,7 +54,7 @@ try
                 .ForJob(jobKey)
                 .WithIdentity("night-charging-trigger")
                 .StartNow()
-                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22,35))
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22,44))
         );
 
         q.UseSimpleTypeLoader();

@@ -36,13 +36,13 @@ public class ChargeDischargeJob : IJob
             string taskJson = dataMap.GetString("taskJson");
 
             // Deserialize the task
-            var task = JsonConvert.DeserializeObject<ChargeOrDischargeTask>(taskJson);
+            ;
             
             // Get inverter token
             string xsrf = GetInverterToken("gerAPI", "Huawei2022", _httpClient);
 
             // Send request to inverter
-            StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
+            StringContent content = new StringContent(taskJson, Encoding.UTF8, "application/json");
             content.Headers.Add("XSRF-TOKEN", xsrf);
             
             var response = await _httpClient.PostAsync(

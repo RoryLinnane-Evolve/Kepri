@@ -55,7 +55,7 @@ public class ChargeDischargeJob : IJob
                     $"Sent task to {plantId} : {plantName} to ");
             else
                 _logger.LogError(
-                    $"Failed to send task to {plantId} : {plantName} to  minutes. Response: hahah");
+                    $"Failed to send task to {plantId} : {plantName} to  minutes. Response: {response.Content.ReadAsStringAsync().Result}");
         }
         catch (Exception ex)
         {

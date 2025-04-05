@@ -20,7 +20,7 @@ namespace KepriAPI.Services.Inverter
         private readonly Client _supabase;
         private readonly ILogger<AnalyticsCollectionService> _logger;
         private readonly IServiceProvider _serviceProvider;
-        private PeriodicTimer _timer = new(TimeSpan.FromMinutes(5));
+        private PeriodicTimer _timer = new(TimeSpan.FromMinutes(0.5));
         private readonly HttpClient httpClient;
         private readonly IConfiguration _configuration;
         public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider, IConfiguration configuration)
@@ -98,11 +98,11 @@ namespace KepriAPI.Services.Inverter
                     //gets the inverter api token
                     string key = $"XSRF_{plant.Id}";
                     string XSRFTOKEN = _cache.GetData<string>(key)!;
-                    if (XSRFTOKEN is null)
-                    {
+                    // if (XSRFTOKEN is null)
+                    // {
                         XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, httpClient);
-                        _cache.SetData(key, XSRFTOKEN);
-                    }
+                    //     _cache.SetData(key, XSRFTOKEN);
+                    // }
                     //Sets the body of the request
                     StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\"}}", Encoding.UTF8, "application/json");
                     content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);

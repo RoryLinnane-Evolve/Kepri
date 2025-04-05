@@ -1,6 +1,10 @@
 using System;
 using System.Security.Cryptography;
 using System.Text;
+using System.IdentityModel.Tokens.Jwt;
+using System.Linq;
+using System.Data;
+using Dapper;
 
 namespace KepriAPI;
 
@@ -33,6 +37,13 @@ public static class Utils
             Console.WriteLine("Request failed with status code: " + response.StatusCode);
             return response.StatusCode.ToString();
         }
+    }
+
+
+    public static int? GetRoleFromUserId(IDbConnection dbConnection, string Id)
+    {
+        var result = dbConnection.Query("SELECT role_id FROM user_roles WHERE user_id = @id", new { id = new Guid(Id)});
+        return Convert.ToInt32(result.FirstOrDefault().role_id);
     }
 
     public static (string ciphertext, string iv) Encrypt(string plainText, string key)

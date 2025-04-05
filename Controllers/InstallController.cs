@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using NuGet.Protocol;
 using Supabase;
 using Dapper;
+using System.Security.Claims;
 
 namespace KepriAPI.Controllers
 {
@@ -12,13 +13,11 @@ namespace KepriAPI.Controllers
     [Route("api/[controller]")]
     public class InstallController : ControllerBase
     {
-        private readonly Client _supabase;
         private readonly IDbConnection _dbConnection;
         private readonly ILogger<InstallController> _logger;
 
-        public InstallController(Client supabase, IDbConnection dbConnection, ILogger<InstallController> logger)
+        public InstallController(IDbConnection dbConnection, ILogger<InstallController> logger)
         {
-            _supabase = supabase;
             _dbConnection = dbConnection;
             _logger = logger;
         }
@@ -30,12 +29,16 @@ namespace KepriAPI.Controllers
         /// <returns></returns>
         [HttpGet]
         [Authorize]
-        public async Task<IResult> Get(string install_id)
+        public async Task<IResult> Get(string id)
         {
             try
             {
-                var response = await _supabase.From<Install>().Where(x => x.Id == install_id).Get();
-                return Results.Ok(response.Model.ToJson());
+                var response = _dbConnection.Query("SELECT * FROM installs WHERE customer_id = @user_id OR installer_id = @user_id AND install_id = @install_id",
+                new {
+                    user_id=new Guid(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!),
+                    install_id=id
+                });
+                return Results.Ok(response.ToJson());
             }
             catch (Exception ex)
             {
@@ -45,18 +48,18 @@ namespace KepriAPI.Controllers
         }
 
         /// <summary>
-        /// Gets all the install
+        /// Gets all the installs for a customer or installer
         /// </summary>
         /// <returns></returns>
         [HttpGet]
-        [Authorize]
         [Route("GetAll")]
+        [Authorize]
         public async Task<IActionResult> Get()
         {
             try
             {
-                var response = await _supabase.From<Install>().Get();
-                return Ok(response.Models.ToJson());
+                var result = _dbConnection.Query("SELECT * FROM installs WHERE customer_id = @id OR installer_id = @id", new {id=new Guid(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!)});
+                return Ok(result);
             }
             catch (Exception ex)
             {
@@ -64,7 +67,26 @@ namespace KepriAPI.Controllers
                 return Problem(ex.Message);
             }
         }
-
+        /// <summary>
+        /// Gets all the installs for a customer or installer
+        /// </summary>
+        /// <returns></returns>
+        [HttpGet]
+        [Route("Admin/GetAll")]
+        [Authorize(Policy ="admin")]
+        public async Task<IActionResult> AdminGet()
+        {
+            try
+            {
+                var result = _dbConnection.Query("SELECT * FROM installs");
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Problem(ex.Message);
+            }
+        }
         /// <summary>
         /// Gets all the installs based on the installers id
         /// </summary>
@@ -76,9 +98,6 @@ namespace KepriAPI.Controllers
         {
             try
             {
-                Random r = new Random();
-                _dbConnection.Open();
-                int rev_gen = r.Next(0, 1000);
                 string sql = @"
                 SELECT 
                     installs.id AS install_id,
@@ -87,7 +106,7 @@ namespace KepriAPI.Controllers
                     installs.created_at,
                     installs.licensed,
                     installs.expiry_date,
-                    @rev_gen AS rev_gen,
+                    latest_income.day_income AS rev_gen, -- Get latest day_income
                     customers.name AS customer_name,
                     COUNT(pv_plants.id) AS pv_plants_count,
                     first_plant.latitude AS first_plant_latitude,
@@ -98,28 +117,32 @@ namespace KepriAPI.Controllers
                 JOIN customers ON installs.customer_id = customers.id
                 LEFT JOIN pv_plants ON installs.id = pv_plants.install_id
                 LEFT JOIN LATERAL (
-                    SELECT latitude, longitude, name, address
+                    SELECT latitude, longitude, name, address, id AS plant_id
                     FROM pv_plants
                     WHERE pv_plants.install_id = installs.id
                     ORDER BY created_at ASC
                     LIMIT 1
                 ) AS first_plant ON true
+                LEFT JOIN LATERAL (
+                    SELECT day_income
+                    FROM realtime_data
+                    WHERE realtime_data.plant_id = first_plant.plant_id
+                    ORDER BY timestamp DESC
+                    LIMIT 1
+                ) AS latest_income ON true
                 WHERE installs.installer_id = @installer_id
                 GROUP BY installs.id, installs.installer_id, installs.customer_id, installs.created_at, 
-                        installs.licensed, installs.expiry_date,  customers.name, 
-                        first_plant.latitude, first_plant.longitude, first_plant.name, first_plant.address;
+                        installs.licensed, installs.expiry_date, customers.name, 
+                        first_plant.latitude, first_plant.longitude, first_plant.name, first_plant.address, 
+                        latest_income.day_income;
                 ";
-                var response = _dbConnection.Query(sql, new { installer_id, rev_gen });
+                var response = _dbConnection.Query(sql, new { installer_id });
                 return Results.Ok(response.ToList());
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
-            }
-            finally
-            {
-                _dbConnection.Close();
             }
         }
 
@@ -134,13 +157,13 @@ namespace KepriAPI.Controllers
         {
             try
             {
-                var response = await _supabase.From<Install>().Insert(new Install()
-                {
-                    InstallerId = install.InstallerId,
-                    CustomerId = install.CustomerId,
-                    CreatedAt = DateTime.Now
-                });
-                return Results.Ok(response.Model.ToJson());
+                var response = _dbConnection.Query(@"INSERT INTO installs(installer_id, customer_id) VALUES(@installer_id, @customer_id) RETURNING *;", 
+                    new {
+                        installer_id=install.InstallerId, 
+                        customer_id=install.CustomerId
+                    }
+                );
+                return Results.Ok(response.ToJson());
             }
             catch (Exception ex)
             {
@@ -160,8 +183,14 @@ namespace KepriAPI.Controllers
         {
             try
             {
-                var response = await _supabase.From<Install>().Update(install);
-                return Results.Ok(response.Model.ToJson());
+                var response = _dbConnection.Query("UPDATE installs SET customer_id=@customer_id, installer_id=@installer_id WHERE id=@id RETURNING *;", 
+                    new {
+                        customer_id=install.CustomerId, 
+                        installer_id=install.InstallerId, 
+                        id=install.Id
+                    }
+                );
+                return Results.Ok(response.ToJson());
             }
             catch (Exception ex)
             {
@@ -181,7 +210,7 @@ namespace KepriAPI.Controllers
         {
             try
             {
-                await _supabase.From<Install>().Where(x => x.Id == install_id).Delete();
+                _dbConnection.Query("DELETE FROM installs WHERE install_id=@install_id", new {install_id});
                 return Results.Ok();
             }
             catch (Exception ex)

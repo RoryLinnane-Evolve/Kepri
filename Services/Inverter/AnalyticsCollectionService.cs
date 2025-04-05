@@ -11,8 +11,9 @@ using Newtonsoft.Json;
 using KepriAPI.Models;
 using KepriAPI.Services.Caching;
 using KepriAPI.Models.Inverter.Responses;
+using System.Configuration;
 
-namespace KepriAPI.Services
+namespace KepriAPI.Services.Inverter
 {
     public class AnalyticsCollectionService : IHostedService, IDisposable
     {
@@ -21,12 +22,13 @@ namespace KepriAPI.Services
         private readonly IServiceProvider _serviceProvider;
         private PeriodicTimer _timer = new(TimeSpan.FromMinutes(1));
         private readonly HttpClient httpClient;
-
-        public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider)
+        private readonly IConfiguration _configuration;
+        public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider, IConfiguration configuration)
         {
             _supabase = supabase;
             _logger = logger;
             _serviceProvider = serviceProvider;
+            _configuration = configuration;
             httpClient = new HttpClient(new HttpClientHandler()
             {
                 ServerCertificateCustomValidationCallback = (x, c, s, a) =>
@@ -63,7 +65,7 @@ namespace KepriAPI.Services
         {
             while (await _timer.WaitForNextTickAsync(cancellationToken) && !cancellationToken.IsCancellationRequested)
             {
-                CollectDataAsync(null);
+                CollectDataAsync();
             }
         }
 
@@ -71,7 +73,7 @@ namespace KepriAPI.Services
         /// Collects and inserts the data into the realtime_data table in supabase
         /// </summary>
         /// <param name="state"></param>
-        private async void CollectDataAsync(object state)
+        private async void CollectDataAsync()
         {
             _logger.LogInformation("Executing scheduled data collection at {time}", DateTime.Now);
             //TODO: cache
@@ -94,12 +96,11 @@ namespace KepriAPI.Services
                     _logger.LogInformation($"Analytics collected for {plant.Id}: {plant.Name}...");
                     RealTimeData dataToInsert;
                     //gets the inverter api token
-                    //TODO: cache
                     string key = $"XSRF_{plant.Id}";
                     string XSRFTOKEN = _cache.GetData<string>(key)!;
                     if (XSRFTOKEN is null)
                     {
-                        XSRFTOKEN = Utils.GetInverterToken("gerAPI", "Huawei2022", httpClient);
+                        XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, httpClient);
                         _cache.SetData(key, XSRFTOKEN);
                     }
                     //Sets the body of the request

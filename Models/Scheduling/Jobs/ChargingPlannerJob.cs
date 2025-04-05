@@ -6,28 +6,41 @@ using KepriAPI.Models.Inverter.Requests;
 using KepriAPI.Models.Inverter.Responses;
 using KepriAPI.Models.Scheduling;
 using KepriAPI.Models.Tables;
+using KepriAPI.Services.Inverter.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using NuGet.Protocol;
+using Quartz;
+using Quartz.Spi;
 using Supabase;
 using static KepriAPI.Utils;
-namespace KepriAPI.Services;
+
+namespace KepriAPI.Services.Inverter;
 
 /// <summary>
 /// This Currently only works for day rate/night rate energy plans
 /// </summary>
-public class ChargingAlgoService : IHostedService, IDisposable
+public class ChargingPlannerJob : IJob
 {
-    private readonly ILogger<ChargingAlgoService> _logger;
+    private readonly ILogger<ChargingPlannerJob> _logger;
     private readonly Client _supabase;
     private readonly HttpClient _httpClient;
     private readonly IServiceProvider _serviceProvider;
-    private Timer _timer;
-    public ChargingAlgoService(ILogger<ChargingAlgoService> logger, Client supabase, IServiceProvider serviceProvider)
+    private readonly ISchedulerFactory _schedulerFactory;
+    private readonly IConfiguration _configuration;
+
+    public ChargingPlannerJob(
+        ILogger<ChargingPlannerJob> logger,
+        Supabase.Client supabase,
+        IServiceProvider serviceProvider,
+        ISchedulerFactory schedulerFactory,
+        IConfiguration configuration)
     {
         _logger = logger;
         _supabase = supabase;
         _serviceProvider = serviceProvider;
+        _schedulerFactory = schedulerFactory;
+        _configuration = configuration;
         HttpClientHandler handler = new()
         {
             ServerCertificateCustomValidationCallback = (z, x, c, v) =>
@@ -37,32 +50,12 @@ public class ChargingAlgoService : IHostedService, IDisposable
             }
         };
         _httpClient = new HttpClient(handler);
-
     }
 
-    /// <summary>
-    /// Starts the service obviously
-    /// </summary>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
-    public Task StartAsync(CancellationToken cancellationToken)
+    public async Task Execute(IJobExecutionContext context)
     {
-        _logger.LogInformation("Charge and discharge algorithm service started.");
-
-        // Calculate the initial delay until 10 PM tonight
-        DateTime now = DateTime.Now;
-        DateTime elevenPM = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 23, 0, 0);
-
-        if (now > elevenPM)
-        {
-            elevenPM = elevenPM.AddDays(1);
-        }
-        TimeSpan initialDelay = elevenPM - now;
-
-        // Set up the timer to run ScheduleAll at 10 PM every night
-        _timer = new Timer(async state => await ScheduleAll(), null, initialDelay, TimeSpan.FromHours(24));
-
-        return Task.CompletedTask;
+        _logger.LogInformation("Starting daily charge/discharge planning at {time}", DateTime.Now);
+        await ScheduleAll();
     }
 
     //This region contains all of the scheduling methods that 
@@ -74,36 +67,53 @@ public class ChargingAlgoService : IHostedService, IDisposable
     private async Task ScheduleAll()
     {
         //gets all the plants from supabase
+        var scheduler = await _schedulerFactory.GetScheduler();
         var result = await _supabase.From<PVPlant>().Get();
-
-        DateTime elevenPM = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 23, 0, 0);
-
-        DateTime eightAMNextDay = new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 8, 0, 0);
 
         foreach (var plant in result.Models)
         {
-            if(plant is null)
-                continue;
-            _logger.Log(LogLevel.Information, $"Scheduling charge and discharge tasks for {plant.Id}-{plant.Name}.");
-
-            //gets the forecast power for the next day for the plant x
-            double forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey);
-
-            //gets the target state of charge for 8am the next day/ whenever night rate ends
-            double TargetForMorning = GetDesiredSOC(forecastPower);
-
-            //gets the current state of charge
-            double CurrentSoc = GetCurrentSOC(plant);
+            if (plant is null) continue;
             
-            List<SchedulableChargeOrDischargeTask> nightlyTasks = GetChargeOrDischargeTasks(TargetForMorning, CurrentSoc, plant);
+            _logger.Log(LogLevel.Information, "Scheduling charge and discharge tasks for {Id}-{Name}.", plant.Id, plant.Name);
+
+            double forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey);
+            double targetForMorning = GetDesiredSOC(forecastPower, plant);
+            double currentSoc = GetCurrentSOC(plant);
+            
+            // Get tasks from algorithm
+            List<SchedulableChargeOrDischargeTask> nightlyTasks = 
+                GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
+            
+            // Schedule each task with Quartz
             foreach (var nightlyTask in nightlyTasks)
             {
-                ScheduleAction(nightlyTask.timeOfSending, ()=>SendChargeOrDischargeTasks(plant, nightlyTask.task));
+                // Create unique job and trigger for each task
+                string jobId = $"charge-task-{plant.Id}-{Guid.NewGuid()}";
+                
+                IJobDetail job = JobBuilder.Create<ChargeDischargeJob>()
+                    .WithIdentity(jobId)
+                    .UsingJobData("plantId", plant.Id)
+                    .UsingJobData("plantName", plant.Name)
+                    .UsingJobData("ipAddress", plant.IpAddress)
+                    .UsingJobData("plantCodes", plant.PlantCodes)
+                    .UsingJobData("taskType", (int)nightlyTask.task.GetTask().dispatchSwitch)
+                    .UsingJobData("taskDuration", nightlyTask.task.GetTask().dispatchTime)
+                    .UsingJobData("taskJson", JsonConvert.SerializeObject(nightlyTask.task))
+                    .Build();
+                
+                ITrigger trigger = TriggerBuilder.Create()
+                    .WithIdentity($"trigger-{jobId}")
+                    .StartAt(nightlyTask.timeOfSending)
+                    .Build();
+                
+                await scheduler.ScheduleJob(job, trigger);
+                _logger.LogInformation(
+                    "Scheduled {taskType} task for plant {plantName} at {time} for {duration} minutes", 
+                    Enum.GetName(typeof(JobType), nightlyTask.task.GetTask().dispatchSwitch),
+                    plant.Name,
+                    nightlyTask.timeOfSending,
+                    nightlyTask.task.GetTask().dispatchTime);
             }
-
-            //Sets it for 8am the next day, 
-            SendFeedSetWorkingModeTask(plant, new WorkingModeRequest(plant, InverterOperationMode.TOU, ChargeSetting.CHARGEORDISCHARGE, RedundantPVEPriority.FEEDTOGRID));
-
         }
     }
 
@@ -125,10 +135,10 @@ public class ChargingAlgoService : IHostedService, IDisposable
         double batteryChargeRate = (double)plant.BatteryChargeRate;
         double batteryDischargeRate = (double)plant.BatteryDischargeRate;
 
-        double S_C = C < batteryCapacity / 2 ? batteryChargeRate : -batteryDischargeRate;
-        double S_D = C < batteryCapacity / 2 ? -batteryDischargeRate : batteryChargeRate;
+        double S_C = C < batteryCapacity / 2 ? batteryChargeRate : batteryDischargeRate;
+        double S_D = C < batteryCapacity / 2 ? batteryDischargeRate : batteryChargeRate;
 
-        double t_m = (T - C - 9 * S_C) / (S_D - S_C);
+        double t_m = (T - C - 9*S_C) / (S_D - S_C);
         double t_2 = t_m / 2;
         double t_3 = (-t_m * S_D) / (2 * S_C);
         double t_4 = t_2;
@@ -144,65 +154,44 @@ public class ChargingAlgoService : IHostedService, IDisposable
         if (C < batteryCapacity / 2)
         {
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM, 
-                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_1 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_1 * 60))));
 
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_2 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_2 * 60))));
 
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_3 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_3 * 60))));
 
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_4 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_4 * 60))));
 
             if(t_5>0)
                 tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_4 * 60))));
-            //Set the feed to grid preference for the day then at 8.
 
         }
         else
         {
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM, 
-                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_1 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_1 * 60))));
 
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_2 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_2 * 60))));
 
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_3 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_3 * 60))));
             
             tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_4 * 60))));
+                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_4 * 60))));
             
             if(t_5>0)
-                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_5 * 60))));
+                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
+                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_5 * 60))));
             
         }
 
         return tasks;
     }
     
-    /// <summary>
-    /// Schedules an action to run at a specified time
-    /// </summary>
-    /// <param name="target">The time you want the action to run at</param>
-    /// <param name="action">The action you want to run</param>
-    /// <returns></returns>
-    static async Task ScheduleAction(DateTime target, Action action)
-    {
-        DateTime now = DateTime.Now;
-
-        if (target < now)
-        {
-            Console.WriteLine("Target time is in the past. Scheduling for the next day.");
-            target = target.AddDays(1);
-        }
-
-        int delay = (int)(target - now).TotalMilliseconds;
-        await Task.Delay(delay);
-        action();
-        Console.WriteLine($"Executed function at {DateTime.Now:HH:mm:ss}");
-    }
     #endregion
     
     //This region contains all the write methods. whether its to the inverter or the db or otherwise
@@ -217,7 +206,7 @@ public class ChargingAlgoService : IHostedService, IDisposable
     {
         try
         {
-            string xsrf = GetInverterToken("", "", _httpClient);
+            string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
 
             StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
             content.Headers.Add("XSRF-TOKEN", xsrf);
@@ -244,7 +233,7 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// <param name="workingMode">The workingmode you want to be applied to the given plant</param>
     private async Task SendFeedSetWorkingModeTask(PVPlant plant, WorkingModeRequest workingMode){
         try{
-            string xsrf = GetInverterToken("", "", _httpClient);
+            string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
             StringContent content = new StringContent(workingMode.ToJson(), Encoding.UTF8, "application/json");
             content.Headers.Add("XSRF-TOKEN", xsrf);
             var response = await _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/nbi/v1/control/battery/mode/async-task", content);
@@ -280,8 +269,8 @@ public class ChargingAlgoService : IHostedService, IDisposable
             foreach (var f in forecast.Forecasts)
             {
                 //If its between 8am and 11pm
-                if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 8, 30, 0) &&
-                f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day + 1, 23, 0, 0))
+                if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(1) &&
+                f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(2))
                     totalForecastEnergy += f.PvEstimate * 0.5;
             }
             return totalForecastEnergy;
@@ -297,23 +286,35 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// This method calculates the desired battery percentage for when the day rate starts 
     /// </summary>
     /// <returns>the percentage the battery should charge to</returns>
-    public double GetDesiredSOC(double forecastPower)
+    public double GetDesiredSOC(double forecastPower, PVPlant plant)
     {
         try
         {
-            IEnumerable<dynamic> result;
+            dynamic result;
+            var Now = DateTime.Now;
             using (var scope = _serviceProvider.CreateScope())
             {
                 var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
-                result = _dbConnection.Query(@"");
+                result = _dbConnection.Query(
+                    @"
+                    SELECT AVG(load_power)*24 as total_usage
+                    FROM realtime_data 
+                    where plant_id = @plant_id
+                    LIMIT 2016
+                    ", 
+                    new {
+                        plant_id=new Guid(plant.Id)
+                    }
+                ).First();
             }
             if (result == null)
             {
                 _logger.LogError("the database returned nothing when trying to get the target soc for 8am");
                 return -1;
             }
-            var houseNeed = result.First();
-            return (houseNeed - forecastPower);
+            var totalHouseUsage = result.total_usage;
+            var T = totalHouseUsage - forecastPower;
+            return T < 0? 0 : T>(double)plant.BatteryCapacity! ? (double)plant.BatteryCapacity: T;
         }
         catch (Exception ex)
         {
@@ -326,41 +327,21 @@ public class ChargingAlgoService : IHostedService, IDisposable
     /// Gets the current state of charge of the battery of the given plant
     /// </summary>
     /// <param name="plant"></param>
-    /// <returns>The batteries state of charge as a pecentage</returns>
+    /// <returns>The batteries state of charge in KWh</returns>
     public double GetCurrentSOC(PVPlant plant)
     {
+        string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
         StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\"}}", Encoding.UTF8, "application/json");
-        var result = _httpClient.PostAsync($"https://{plant.IpAddress}", content).Result;
+        content.Headers.Add("XSRF-TOKEN", xsrf);
+        var result = _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/plantRealtimeKpi", content).Result;
         if (!result.IsSuccessStatusCode)
             return -1;
         RealtimeAnalyticsV7Response? analytics = JsonConvert.DeserializeObject<RealtimeAnalyticsV7Response>(result.Content.ReadAsStringAsync().Result);
 
         if (analytics is not null)
-            return analytics.data[0].dataItemMap.batterySOC;
+            return analytics.data[0].dataItemMap.batterySOC * (double)plant.BatteryCapacity! / 100;
         else
             return -1;
-    }
-    #endregion
-    
-    // This region contains some of the inherited methods e.g. from IHostedService and IDisposable
-    #region Inherited
-    /// <summary>
-    /// Stops the service
-    /// </summary>
-    /// <param name="cancellationToken"></param>
-    /// <returns></returns>
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        _logger.LogInformation("Timed Hosted Service is stopping.");
-        return Task.CompletedTask;
-    }
-
-    /// <summary>
-    /// Method to dispose of the service safely because its IDisposable
-    /// </summary>
-    public void Dispose()
-    {
-        _httpClient.Dispose();
     }
     #endregion
 }

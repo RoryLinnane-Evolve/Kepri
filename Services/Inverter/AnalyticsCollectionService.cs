@@ -10,8 +10,10 @@ using System.Runtime.CompilerServices;
 using Newtonsoft.Json;
 using KepriAPI.Models;
 using KepriAPI.Services.Caching;
+using KepriAPI.Models.Inverter.Responses;
+using System.Configuration;
 
-namespace KepriAPI.Services
+namespace KepriAPI.Services.Inverter
 {
     public class AnalyticsCollectionService : IHostedService, IDisposable
     {
@@ -20,12 +22,13 @@ namespace KepriAPI.Services
         private readonly IServiceProvider _serviceProvider;
         private PeriodicTimer _timer = new(TimeSpan.FromMinutes(5));
         private readonly HttpClient httpClient;
-
-        public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider)
+        private readonly IConfiguration _configuration;
+        public AnalyticsCollectionService(Client supabase, ILogger<AnalyticsCollectionService> logger, IServiceProvider serviceProvider, IConfiguration configuration)
         {
             _supabase = supabase;
             _logger = logger;
             _serviceProvider = serviceProvider;
+            _configuration = configuration;
             httpClient = new HttpClient(new HttpClientHandler()
             {
                 ServerCertificateCustomValidationCallback = (x, c, s, a) =>
@@ -38,7 +41,11 @@ namespace KepriAPI.Services
                 Timeout = TimeSpan.FromSeconds(10)
             };
         }
-
+        /// <summary>
+        /// Runs when the service is started
+        /// </summary>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
         public Task StartAsync(CancellationToken cancellationToken)
         {
             _logger.LogInformation("Analytics Collection Service started...");
@@ -48,15 +55,25 @@ namespace KepriAPI.Services
 
             return Task.CompletedTask;
         }
+
+        /// <summary>
+        /// Starts the running of the data collection service
+        /// </summary>
+        /// <param name="cancellationToken"></param>
+        /// <returns></returns>
         async Task Run(CancellationToken cancellationToken)
         {
             while (await _timer.WaitForNextTickAsync(cancellationToken) && !cancellationToken.IsCancellationRequested)
             {
-                CollectDataAsync(null);
+                CollectDataAsync();
             }
         }
 
-        private async void CollectDataAsync(object state)
+        /// <summary>
+        /// Collects and inserts the data into the realtime_data table in supabase
+        /// </summary>
+        /// <param name="state"></param>
+        private async void CollectDataAsync()
         {
             _logger.LogInformation("Executing scheduled data collection at {time}", DateTime.Now);
             //TODO: cache
@@ -79,12 +96,11 @@ namespace KepriAPI.Services
                     _logger.LogInformation($"Analytics collected for {plant.Id}: {plant.Name}...");
                     RealTimeData dataToInsert;
                     //gets the inverter api token
-                    //TODO: cache
                     string key = $"XSRF_{plant.Id}";
                     string XSRFTOKEN = _cache.GetData<string>(key)!;
                     if (XSRFTOKEN is null)
                     {
-                        XSRFTOKEN = Utils.GetInverterToken("gerAPI", "Huawei2022", httpClient);
+                        XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, httpClient);
                         _cache.SetData(key, XSRFTOKEN);
                     }
                     //Sets the body of the request
@@ -103,7 +119,7 @@ namespace KepriAPI.Services
                     if (result.IsSuccessStatusCode)
                     {
                         //gets the analytics from the result as a string
-                        RealtimeAnalyticsV7? analytics = JsonConvert.DeserializeObject<RealtimeAnalyticsV7>(result.Content.ReadAsStringAsync().Result);
+                        RealtimeAnalyticsV7Response? analytics = JsonConvert.DeserializeObject<RealtimeAnalyticsV7Response>(result.Content.ReadAsStringAsync().Result);
                         if (analytics is not null)
                         {
                             dataToInsert = new()
@@ -139,7 +155,7 @@ namespace KepriAPI.Services
                     if (result.IsSuccessStatusCode)
                     {
                         string json = await result.Content.ReadAsStringAsync();
-                        var data = JsonConvert.DeserializeObject<RealtimeAnalyticsV6>(json)!;
+                        var data = JsonConvert.DeserializeObject<RealtimeAnalyticsV6Response>(json)!;
                         if (data is not null)
                             dataToInsert.DayIncome = data.data[0].dataItemMap.day_income;
                         else
@@ -180,68 +196,10 @@ namespace KepriAPI.Services
 
 
 
-        public class RealtimeAnalyticsV7
-        {
-            public List<Datum> data { get; set; }
-            public int failCode { get; set; }
-            public string message { get; set; }
-            public bool success { get; set; }
-            public class DataItemMap
-            {
-                public double batteryDOD { get; set; }
-                public double loadPower { get; set; }
-                public double batterySOC { get; set; }
-                public int healthState { get; set; }
-                public double monthEnergy { get; set; }
-                public double totalEnergy { get; set; }
-                public double meterPower { get; set; }
-                public double batteryPower { get; set; }
-                public double pvPower { get; set; }
-                public double dayEnergy { get; set; }
-            }
-
-            public class Datum
-            {
-                public DataItemMap dataItemMap { get; set; }
-                public string plantCode { get; set; }
-            }
-        }
 
 
 
-
-        public class RealtimeAnalyticsV6
-        {
-            public List<Datum> data { get; set; }
-            public int failCode { get; set; }
-            public object message { get; set; }
-            public Params @params { get; set; }
-            public bool success { get; set; }
-            public class DataItemMap
-            {
-                public double total_income { get; set; }
-                public double total_power { get; set; }
-                public double day_on_grid_energy { get; set; }
-                public double day_power { get; set; }
-                public double day_use_energy { get; set; }
-                public double day_income { get; set; }
-                public int real_health_state { get; set; }
-                public double month_power { get; set; }
-            }
-
-            public class Datum
-            {
-                public string stationCode { get; set; }
-                public DataItemMap dataItemMap { get; set; }
-            }
-
-            public class Params
-            {
-                public long currentTime { get; set; }
-                public string stationCodes { get; set; }
-            }
-        }
-
+        
 
 
         private static void toAnalyticRequestType(IEnumerable<PVPlant> plants, out List<PVPlantAnalyticsRequest> result)

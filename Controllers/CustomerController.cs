@@ -1,9 +1,15 @@
+using System.Data;
+using System.Security.Claims;
+using Dapper;
 using KepriAPI.Models.Tables;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using NuGet.Protocol;
+using Solcast.Models;
 using Supabase;
 using Supabase.Gotrue;
+using static KepriAPI.Utils;
 
 namespace KepriAPI.Controllers
 {
@@ -11,13 +17,13 @@ namespace KepriAPI.Controllers
     [Route("api/[controller]")]
     public class CustomerController : ControllerBase
     {
-        private readonly Supabase.Client _supabase;
         private readonly ILogger<CustomerController> _logger;
-
-        public CustomerController(Supabase.Client supabase, ILogger<CustomerController> logger)
+        private readonly IDbConnection _dbConnection;
+        private readonly Supabase.Client _supabase;
+        public CustomerController(ILogger<CustomerController> logger, IDbConnection dbConnection)
         {
-            _supabase = supabase;
             _logger=logger;
+            _dbConnection = dbConnection;
         }
 
         /// <summary>
@@ -27,12 +33,33 @@ namespace KepriAPI.Controllers
         /// <returns></returns>
         [HttpGet]
         [Authorize]
-        public async Task<IResult> Get(string customer_id)
-        {
+        public async Task<IResult> Get(string customer_id){
             try
             {
-                var response = await _supabase.From<Customer>().Where(x => x.Id == customer_id).Get();
-                return Results.Ok(response.Models.FirstOrDefault().ToJson());
+                var result = _dbConnection.Query(@"SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id WHERE auth.users.id=@id", new { id = new Guid(customer_id)});
+                return Results.Ok(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex.Message);
+                return Results.Problem(ex.Message);
+            }
+        }
+
+        [HttpGet("GetSelf")]
+        [Authorize]
+        public async Task<IResult> GetSelf(){
+            try
+            {
+                var result = _dbConnection.Query(
+                    @"SELECT * FROM auth.users 
+                    JOIN customers ON auth.users.id = customers.id 
+                    WHERE auth.users.id=@id",
+                     new { 
+                            id = new Guid(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!)
+                        }
+                    );
+                return Results.Ok(result);
             }
             catch (Exception ex)
             {
@@ -46,14 +73,14 @@ namespace KepriAPI.Controllers
         /// </summary>
         /// <returns></returns>
         [HttpGet]
-        [Authorize]
+        [Authorize(Policy ="admin")]
         [Route("GetAll")]
         public async Task<IResult> Get()
         {
             try
             {
-                var response = await _supabase.From<Customer>().Get();
-                return Results.Ok(response.Models.ToJson());
+                var response = _dbConnection.Query("SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id");
+                return Results.Ok(response);
             }
             catch (Exception ex)
             {
@@ -82,6 +109,9 @@ namespace KepriAPI.Controllers
                         Id = session.User.Id,
                         Name = new_customer.Name,
                         CreatedAt = DateTime.Now
+                    });
+                    _dbConnection.Query("INSERT INTO user_roles VALUES(@userId, 1)", new {
+                        userId=session.User.Id
                     });
                 }
                 else

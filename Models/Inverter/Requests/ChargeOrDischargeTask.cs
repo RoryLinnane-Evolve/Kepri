@@ -11,7 +11,7 @@ namespace KepriAPI.Models.Inverter.Requests
 {
     public class ChargeOrDischargeTask
     {
-        private List<ChargeOrDischargeTaskItem> tasks;
+        public List<ChargeOrDischargeTaskItem> tasks {get; private set; }
         /// <summary>
         /// Initiates a charge or discharge message to be sent to the inverter
         /// </summary>
@@ -32,7 +32,7 @@ namespace KepriAPI.Models.Inverter.Requests
         }
         public class ChargeOrDischargeTaskItem
         {
-            public string plantCodes { get; set; }
+            public string plantCode { get; set; }
             public int dispatchSwitch { get; set; }
             public int controlType { get; set; }
             public int dispatchTime { get; set; }
@@ -51,7 +51,7 @@ namespace KepriAPI.Models.Inverter.Requests
                         this.powerDispatch = (int)(plant.BatteryDischargeRate! * 1000);
                         break;
                 }
-                this.plantCodes = plant.PlantCodes;
+                this.plantCode = plant.PlantCodes;
                 this.dispatchTime = minutes;
                 this.controlType = 2;
                 this.dispatchSwitch = (int)jobType;

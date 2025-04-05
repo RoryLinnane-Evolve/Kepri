@@ -46,7 +46,7 @@ public class ChargeDischargeJob : IJob
             content.Headers.Add("XSRF-TOKEN", xsrf);
             
             var response = await _httpClient.PostAsync(
-                $"https://{ipAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", 
+                $"https://{ipAddress}:27200/rest/openapi/pvms/nbi/v2/control/charge-and-discharge/async-task", 
                 content
             );
             

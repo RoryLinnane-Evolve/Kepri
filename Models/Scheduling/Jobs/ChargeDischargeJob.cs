@@ -52,10 +52,10 @@ public class ChargeDischargeJob : IJob
             
             if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
-                    $"Sent task to {plantId} : {plantName} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes.");
+                    $"Sent task to {plantId} : {plantName} to ");
             else
                 _logger.LogError(
-                    $"Failed to send task to {plantId} : {plantName} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes. Response: hahah");
+                    $"Failed to send task to {plantId} : {plantName} to  minutes. Response: hahah");
         }
         catch (Exception ex)
         {

@@ -58,15 +58,15 @@ try
         );
 
         q.UseSimpleTypeLoader();
-        q.UsePersistentStore(s =>
-        {
-            s.UsePostgres(pgOptions =>
-            {
-                pgOptions.ConnectionString = builder.Configuration.GetConnectionString("Quartz");
-                pgOptions.TablePrefix = "qrtz_";
-            });
-            s.UseNewtonsoftJsonSerializer();
-        });
+        // q.UsePersistentStore(s =>
+        // {
+        //     s.UsePostgres(pgOptions =>
+        //     {
+        //         pgOptions.ConnectionString = builder.Configuration.GetConnectionString("Quartz")!;
+        //         pgOptions.TablePrefix = "qrtz_";
+        //     });
+        //     s.UseNewtonsoftJsonSerializer();
+        // });
     });
 
     builder.Services.AddQuartzHostedService(options =>

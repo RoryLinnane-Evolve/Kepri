@@ -46,33 +46,33 @@ try
 
 
     //Adding quartz service
-    builder.Services.AddQuartz(q=>{ 
-        var jobKey = JobKey.Create("night-charging");
+    // builder.Services.AddQuartz(q=>{ 
+    //     var jobKey = JobKey.Create("night-charging");
         
-        q.AddJob<ChargingPlannerJob>(jobKey)
-            .AddTrigger(opts => opts
-                .ForJob(jobKey)
-                .WithIdentity("night-charging-trigger")
-                .StartNow()
-                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(23,03))
-        );
+    //     q.AddJob<ChargingPlannerJob>(jobKey)
+    //         .AddTrigger(opts => opts
+    //             .ForJob(jobKey)
+    //             .WithIdentity("night-charging-trigger")
+    //             .StartNow()
+    //             //.WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(23,03))
+    //     );
 
-        q.UseSimpleTypeLoader();
-        // q.UsePersistentStore(s =>
-        // {
-        //     s.UsePostgres(pgOptions =>
-        //     {
-        //         pgOptions.ConnectionString = builder.Configuration.GetConnectionString("Quartz")!;
-        //         pgOptions.TablePrefix = "qrtz_";
-        //     });
-        //     s.UseNewtonsoftJsonSerializer();
-        // });
-    });
+    //     q.UseSimpleTypeLoader();
+    //     // q.UsePersistentStore(s =>
+    //     // {
+    //     //     s.UsePostgres(pgOptions =>
+    //     //     {
+    //     //         pgOptions.ConnectionString = builder.Configuration.GetConnectionString("Quartz")!;
+    //     //         pgOptions.TablePrefix = "qrtz_";
+    //     //     });
+    //     //     s.UseNewtonsoftJsonSerializer();
+    //     // });
+    // });
 
-    builder.Services.AddQuartzHostedService(options =>
-    {
-        options.WaitForJobsToComplete = true;
-    });
+    // builder.Services.AddQuartzHostedService(options =>
+    // {
+    //     options.WaitForJobsToComplete = true;
+    // });
 
 
     //policies for auth so I can tag them onto the endpoints

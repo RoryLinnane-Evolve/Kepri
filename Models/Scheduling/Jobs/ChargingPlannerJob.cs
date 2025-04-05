@@ -6,6 +6,7 @@ using KepriAPI.Models.Inverter.Requests;
 using KepriAPI.Models.Inverter.Responses;
 using KepriAPI.Models.Scheduling;
 using KepriAPI.Models.Tables;
+using KepriAPI.Services.Caching;
 using KepriAPI.Services.Inverter.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
@@ -28,19 +29,21 @@ public class ChargingPlannerJob : IJob
     private readonly IServiceProvider _serviceProvider;
     private readonly ISchedulerFactory _schedulerFactory;
     private readonly IConfiguration _configuration;
-
+    private readonly IRedisCacheService _cache;
     public ChargingPlannerJob(
         ILogger<ChargingPlannerJob> logger,
         Supabase.Client supabase,
         IServiceProvider serviceProvider,
         ISchedulerFactory schedulerFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IRedisCacheService cache)
     {
         _logger = logger;
         _supabase = supabase;
         _serviceProvider = serviceProvider;
         _schedulerFactory = schedulerFactory;
         _configuration = configuration;
+        _cache=cache;
         HttpClientHandler handler = new()
         {
             ServerCertificateCustomValidationCallback = (z, x, c, v) =>
@@ -206,10 +209,18 @@ public class ChargingPlannerJob : IJob
     {
         try
         {
-            string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+            
 
             StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
-            content.Headers.Add("XSRF-TOKEN", xsrf);
+            string key = $"XSRF_{plant.Id}";
+
+            string XSRFTOKEN = _cache.GetData<string>(key)!;
+            if (XSRFTOKEN is null)
+            {
+                XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+                _cache.SetData(key, XSRFTOKEN);
+            }
+            content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
             var response =
                 await _httpClient.PostAsync(
                     $"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", content);

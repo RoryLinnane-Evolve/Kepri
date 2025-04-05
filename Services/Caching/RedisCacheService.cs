@@ -22,7 +22,7 @@ public class RedisCacheService : IRedisCacheService
     {
         var options = new DistributedCacheEntryOptions()
         {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
         };
 
         _cache?.SetString(key, JsonSerializer.Serialize<T>(data), options);

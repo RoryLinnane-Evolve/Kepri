@@ -98,11 +98,11 @@ namespace KepriAPI.Services.Inverter
                     //gets the inverter api token
                     string key = $"XSRF_{plant.Id}";
                     string XSRFTOKEN = _cache.GetData<string>(key)!;
-                    // if (XSRFTOKEN is null)
-                    // {
+                    if (XSRFTOKEN is null)
+                    {
                         XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, httpClient);
-                    //     _cache.SetData(key, XSRFTOKEN);
-                    // }
+                        _cache.SetData(key, XSRFTOKEN);
+                    }
                     //Sets the body of the request
                     StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\"}}", Encoding.UTF8, "application/json");
                     content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);

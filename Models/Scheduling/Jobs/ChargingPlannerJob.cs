@@ -146,7 +146,7 @@ public class ChargingPlannerJob : IJob
         double t_1 = 9 - t_5 - t_4 - t_3 - t_2;
 
         DateTime now = DateTime.Now;
-        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 23, 0, 0);
+        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
             return tasks;

@@ -39,23 +39,23 @@ public class ChargeDischargeJob : IJob
             var task = JsonConvert.DeserializeObject<ChargeOrDischargeTask>(taskJson);
             
             // Get inverter token
-            //string xsrf = GetInverterToken("gerAPI", "Huawei2022", _httpClient);
+            string xsrf = GetInverterToken("gerAPI", "Huawei2022", _httpClient);
 
             // Send request to inverter
             StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
-            //content.Headers.Add("XSRF-TOKEN", xsrf);
+            content.Headers.Add("XSRF-TOKEN", xsrf);
             
-            // var response = await _httpClient.PostAsync(
-            //     $"https://{ipAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", 
-            //     content
-            // );
+            var response = await _httpClient.PostAsync(
+                $"https://{ipAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", 
+                content
+            );
             
-            // if (response.IsSuccessStatusCode)
+            if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
                     $"Sent task to {plantId} : {plantName} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes.");
-            // else
-                // _logger.LogError(
-                //     $"Failed to send task to {plantId} : {plantName} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes. Response: hahah");
+            else
+                _logger.LogError(
+                    $"Failed to send task to {plantId} : {plantName} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes. Response: hahah");
         }
         catch (Exception ex)
         {

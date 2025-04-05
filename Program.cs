@@ -8,12 +8,10 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using System.Data;
 using KepriAPI.Services.Caching;
-using KepriAPI.Services;
 using Microsoft.AspNetCore.Authorization;
 using KepriAPI.Services.Inverter;
 
 using Quartz;
-using Quartz.Impl.AdoJobStore;
 using KepriAPI.Models.DB;
 
 try

@@ -64,7 +64,7 @@ public class ChargeDischargeJob : IJob
             
             if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
-                    $"Sent task to {plantId} to set dispatch to {task.dispatchPower}.");
+                    $"Sent task to {plantId} to set dispatch to {task.dispatchPower}\n{response.Content.ReadAsStringAsync().Result}.");
             else
                 _logger.LogError(
                     $"Failed to send task to {plantId} to set dispatch to {task.dispatchPower} for  minutes.");

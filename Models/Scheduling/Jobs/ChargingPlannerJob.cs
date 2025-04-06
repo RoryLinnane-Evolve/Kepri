@@ -78,7 +78,7 @@ public class ChargingPlannerJob : IJob
             if (plant.IsNull()) continue;
             
             WorkingModeRequest workingMode = new(plant, InverterOperationMode.THIRDPARTYDISPATCH,ChargeSetting.CHARGEORDISCHARGE,RedundantPVEPriority.CHARGEPREFERENCE);
-            await SendSetWorkingModeTask(plant, workingMode);
+            //await SendSetWorkingModeTask(plant, workingMode);
 
             _logger.Log(LogLevel.Information, "Scheduling charge and discharge tasks for {Id}-{Name}.", plant.Id, plant.Name);
 
@@ -94,6 +94,7 @@ public class ChargingPlannerJob : IJob
             foreach (var nightlyTask in nightlyTasks)
             {
                 // Create unique job and trigger for each task
+                
                 string jobId = $"charge-task-{plant.Id}-{Guid.NewGuid()}";
                 
                 IJobDetail job = JobBuilder.Create<ChargeDischargeJob>()

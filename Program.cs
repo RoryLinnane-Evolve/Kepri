@@ -42,37 +42,36 @@ try
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
-    builder.Services.AddHostedService<AnalyticsCollectionService>();
+    //builder.Services.AddHostedService<AnalyticsCollectionService>();
 
+    //Adding redis for caching
+    builder.Services.AddStackExchangeRedisCache(options=>{
+        options.Configuration=builder.Configuration.GetConnectionString("Redis");
+        options.InstanceName="KepriCache";
+    });
+    
+    //Adding the redis caching service
+    builder.Services.AddScoped<IRedisCacheService,RedisCacheService>();    
 
     //Adding quartz service
-    // builder.Services.AddQuartz(q=>{ 
-    //     var jobKey = JobKey.Create("night-charging");
+    builder.Services.AddQuartz(q=>{ 
+        var jobKey = JobKey.Create("night-charging");
         
-    //     q.AddJob<ChargingPlannerJob>(jobKey)
-    //         .AddTrigger(opts => opts
-    //             .ForJob(jobKey)
-    //             .WithIdentity("night-charging-trigger")
-    //             .StartNow()
-    //             //.WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(23,03))
-    //     );
+        q.AddJob<ChargingPlannerJob>(jobKey)
+            .AddTrigger(opts => opts
+                .ForJob(jobKey)
+                .WithIdentity("night-charging-trigger")
+                .StartNow()
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22,0))
+        );
 
-    //     q.UseSimpleTypeLoader();
-    //     // q.UsePersistentStore(s =>
-    //     // {
-    //     //     s.UsePostgres(pgOptions =>
-    //     //     {
-    //     //         pgOptions.ConnectionString = builder.Configuration.GetConnectionString("Quartz")!;
-    //     //         pgOptions.TablePrefix = "qrtz_";
-    //     //     });
-    //     //     s.UseNewtonsoftJsonSerializer();
-    //     // });
-    // });
+        q.UseSimpleTypeLoader();
+    });
 
-    // builder.Services.AddQuartzHostedService(options =>
-    // {
-    //     options.WaitForJobsToComplete = true;
-    // });
+    builder.Services.AddQuartzHostedService(options =>
+    {
+        options.WaitForJobsToComplete = true;
+    });
 
 
     //policies for auth so I can tag them onto the endpoints
@@ -113,14 +112,7 @@ try
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen();
 
-    //Adding redis for caching
-    builder.Services.AddStackExchangeRedisCache(options=>{
-        options.Configuration=builder.Configuration.GetConnectionString("Redis");
-        options.InstanceName="KepriCache";
-    });
     
-    //Adding the redis caching service
-    builder.Services.AddScoped<IRedisCacheService,RedisCacheService>();    
 
     var app = builder.Build();
 

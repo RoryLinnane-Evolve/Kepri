@@ -39,21 +39,21 @@ public class ChargeDischargeJob : IJob
             string ipAddress = dataMap.GetString("ipAddress");
             string taskJson = dataMap.GetString("taskJson");
 
-            // Deserialize the task
-            ;
-            
-            // Get inverter token
-
             string xsrf = GetInverterToken("gerAPI", "Huawei2022", _httpClient);
-
+            ChargeOrDischargeTask task ;
+            try{
+                task = JsonConvert.DeserializeObject<ChargeOrDischargeTask>(taskJson);
+            }catch(Exception ex)
+            {
+                task=new();
+            }
             // Send request to inverter
             StringContent content = new StringContent(taskJson, Encoding.UTF8, "application/json");
             string key = $"XSRF_{plantId}";
-
             string XSRFTOKEN = _cache.GetData<string>(key)!;
             if (XSRFTOKEN is null)
             {
-                XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+                XSRFTOKEN = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
                 _cache.SetData(key, XSRFTOKEN);
             }
             content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
@@ -65,10 +65,10 @@ public class ChargeDischargeJob : IJob
             
             if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
-                    $"Sent task to {plantId} : {plantName} to ");
+                    $"Sent task to {plantId}  to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
             else
                 _logger.LogError(
-                    $"Failed to send task to {plantId} : {plantName} to  minutes. Response: {response.Content.ReadAsStringAsync().Result}");
+                    $"Failed to send task to {plantId} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
         }
         catch (Exception ex)
         {

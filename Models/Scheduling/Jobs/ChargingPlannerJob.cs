@@ -75,8 +75,11 @@ public class ChargingPlannerJob : IJob
 
         foreach (var plant in result.Models)
         {
-            if (plant is null) continue;
+            if (plant.IsNull()) continue;
             
+            WorkingModeRequest workingMode = new(plant, InverterOperationMode.THIRDPARTYDISPATCH,ChargeSetting.CHARGEORDISCHARGE,RedundantPVEPriority.CHARGEPREFERENCE);
+            await SendSetWorkingModeTask(plant, workingMode);
+
             _logger.Log(LogLevel.Information, "Scheduling charge and discharge tasks for {Id}-{Name}.", plant.Id, plant.Name);
 
             double forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey);
@@ -99,8 +102,8 @@ public class ChargingPlannerJob : IJob
                     .UsingJobData("plantName", plant.Name)
                     .UsingJobData("ipAddress", plant.IpAddress)
                     .UsingJobData("plantCodes", plant.PlantCodes)
-                    .UsingJobData("taskType", (int)nightlyTask.task.GetTask().dispatchSwitch)
-                    .UsingJobData("taskDuration", nightlyTask.task.GetTask().dispatchTime)
+                    .UsingJobData("taskType", nightlyTask.task.tasks.FirstOrDefault().dispatchSwitch)
+                    .UsingJobData("taskDuration", nightlyTask.task.tasks.FirstOrDefault().dispatchTime)
                     .UsingJobData("taskJson", JsonConvert.SerializeObject(nightlyTask.task))
                     .Build();
                 
@@ -112,10 +115,10 @@ public class ChargingPlannerJob : IJob
                 await scheduler.ScheduleJob(job, trigger);
                 _logger.LogInformation(
                     "Scheduled {taskType} task for plant {plantName} at {time} for {duration} minutes", 
-                    Enum.GetName(typeof(JobType), nightlyTask.task.GetTask().dispatchSwitch),
+                    Enum.GetName(typeof(JobType), nightlyTask.task.tasks.FirstOrDefault().dispatchSwitch),
                     plant.Name,
                     nightlyTask.timeOfSending,
-                    nightlyTask.task.GetTask().dispatchTime);
+                    nightlyTask.task.tasks.FirstOrDefault().dispatchTime);
             }
         }
     }
@@ -149,6 +152,8 @@ public class ChargingPlannerJob : IJob
         double t_1 = 9 - t_5 - t_4 - t_3 - t_2;
 
         DateTime now = DateTime.Now;
+
+        //11pm is 22:00 bc of fucking Daylight savings
         DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
@@ -169,7 +174,8 @@ public class ChargingPlannerJob : IJob
                 new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_4 * 60))));
 
             if(t_5>0)
-                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_4 * 60))));
+                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
+                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_5 * 60))));
 
         }
         else
@@ -209,8 +215,6 @@ public class ChargingPlannerJob : IJob
     {
         try
         {
-            
-
             StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
             string key = $"XSRF_{plant.Id}";
 
@@ -226,10 +230,10 @@ public class ChargingPlannerJob : IJob
                     $"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", content);
             if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
-                    $"Sent task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes.");
+                    $"Sent task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.\nresponse: {response.Content.ReadAsStringAsync().Result}");
             else
                 _logger.LogError(
-                    $"Failed to send task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.GetTask().dispatchSwitch)} for {task.GetTask().dispatchTime} minutes.");
+                    $"Failed to send task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
         }
         catch (Exception ex)
         {
@@ -242,11 +246,18 @@ public class ChargingPlannerJob : IJob
     /// </summary>
     /// <param name="plant">the plant you want this workingmode to be applied to</param>
     /// <param name="workingMode">The workingmode you want to be applied to the given plant</param>
-    private async Task SendFeedSetWorkingModeTask(PVPlant plant, WorkingModeRequest workingMode){
+    private async Task SendSetWorkingModeTask(PVPlant plant, WorkingModeRequest workingMode){
         try{
-            string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+            string key = $"XSRF_{plant.Id}";
+
+            string XSRFTOKEN = _cache.GetData<string>(key)!;
+            if (XSRFTOKEN is null)
+            {
+                XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+                _cache.SetData(key, XSRFTOKEN);
+            }
             StringContent content = new StringContent(workingMode.ToJson(), Encoding.UTF8, "application/json");
-            content.Headers.Add("XSRF-TOKEN", xsrf);
+            content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
             var response = await _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/nbi/v1/control/battery/mode/async-task", content);
             if(!response.IsSuccessStatusCode){
                 _logger.LogError($"Error when setting the working mode of the inverter of plant {plant.Id} : {plant.Name}.\nHttpRequest returned a failure code: {response.Content.ReadAsStringAsync().Result}.");
@@ -341,9 +352,16 @@ public class ChargingPlannerJob : IJob
     /// <returns>The batteries state of charge in KWh</returns>
     public double GetCurrentSOC(PVPlant plant)
     {
-        string xsrf = GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+        string key = $"XSRF_{plant.Id}";
+
+        string XSRFTOKEN = _cache.GetData<string>(key)!;
+        if (XSRFTOKEN is null)
+        {
+            XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+            _cache.SetData(key, XSRFTOKEN);
+        }
         StringContent content = new StringContent($"{{\"plantCodes\":\"{plant.PlantCodes}\"}}", Encoding.UTF8, "application/json");
-        content.Headers.Add("XSRF-TOKEN", xsrf);
+        content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
         var result = _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/plantRealtimeKpi", content).Result;
         if (!result.IsSuccessStatusCode)
             return -1;

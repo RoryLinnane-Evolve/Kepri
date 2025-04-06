@@ -4,7 +4,7 @@ namespace KepriAPI.Models.Inverter.Requests;
 
 public class WorkingModeRequest
 {
-    private List<WorkingMode> tasks { get; set; }
+    public List<WorkingMode> tasks { get; set; }
 
     public WorkingModeRequest(PVPlant plant, InverterOperationMode inverterMode, ChargeSetting chargeSetting, RedundantPVEPriority redundantPVEPriority){
         tasks = [
@@ -14,16 +14,16 @@ public class WorkingModeRequest
                     InverterOperationMode.TOU=>"TOU",
                     InverterOperationMode.MAXSELFCONSUMPTION=>"maximumSelfConsumption",
                     InverterOperationMode.THIRDPARTYDISPATCH=>"thirdPartyDispatch",
-                    _=>"TOU"
+                    _=>"thirdPartyDispatch"
                 },
                 redundantPVEPriority switch{
                     RedundantPVEPriority.FEEDTOGRID => "fedToGridPreference",
                     RedundantPVEPriority.CHARGEPREFERENCE => "chargePreference",
-                    _ => "fedToGridPreference"
+                    _ => "chargePreference"
                 },
                 Convert.ToInt32(plant.BatteryChargeRate),
-                "08:00",
-                "23:00",
+                DateTime.Now.ToString("HH:mm"),
+                DateTime.Now.AddHours(23).ToString("HH:mm"),
                 chargeSetting switch {
                     ChargeSetting.CHARGE => "Charge",
                     ChargeSetting.DISCHARGE => "Discharge",

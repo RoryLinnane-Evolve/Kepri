@@ -25,11 +25,10 @@ namespace KepriAPI.Models.Inverter.Requests
                 new ChargeOrDischargeTaskItem(plant, jobType, minutes),
             ];
         }
-        
-        public ChargeOrDischargeTaskItem GetTask()
-        {
-            return tasks.FirstOrDefault();
+        public ChargeOrDischargeTask(){
+            tasks=new();
         }
+        
         public class ChargeOrDischargeTaskItem
         {
             public string plantCode { get; set; }
@@ -56,6 +55,8 @@ namespace KepriAPI.Models.Inverter.Requests
                 this.controlType = 2;
                 this.dispatchSwitch = (int)jobType;
             }
+
+            
         }
         
     }

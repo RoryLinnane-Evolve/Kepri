@@ -58,6 +58,30 @@ public class PVPlant : BaseModel
 
     [Column("battery_discharge_speed")]
     public double? BatteryDischargeRate { get; set; }
+
+    public bool IsNull(){
+        if (string.IsNullOrWhiteSpace(Id) ||
+        string.IsNullOrWhiteSpace(IpAddress) ||
+        string.IsNullOrWhiteSpace(SolcastApiKey) ||
+        string.IsNullOrWhiteSpace(SolcastResourceId) ||
+        string.IsNullOrWhiteSpace(PlantCodes) ||
+        string.IsNullOrWhiteSpace(InstallId) ||
+        string.IsNullOrWhiteSpace(Name) ||
+        Latitude == null ||
+        Longitude == null ||
+        Azimuth == null ||
+        Tilt == null ||
+        InverterCapacityAC == null ||
+        PanelsCapacityDC == null ||
+        BatteryCapacity == null ||
+        BatteryChargeRate == null ||
+        BatteryDischargeRate == null)
+    {
+        return true;  // At least one property is null
+    }
+    
+    return false;  // No null properties found
+    }
 }
 
 public class CreatePVPlantRequest

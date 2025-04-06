@@ -42,7 +42,7 @@ try
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
-    //builder.Services.AddHostedService<AnalyticsCollectionService>();
+    builder.Services.AddHostedService<AnalyticsCollectionService>();
 
     //Adding redis for caching
     builder.Services.AddStackExchangeRedisCache(options=>{

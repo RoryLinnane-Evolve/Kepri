@@ -147,11 +147,11 @@ public class ChargingPlannerJob : IJob
         DateTime now = DateTime.Now;
 
         //11pm is 22:00 bc of fucking Daylight savings
-        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day-1, 22, 0, 0);
+        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
             return tasks;
-        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0).AddDays(0);
+        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0).AddDays(1);
 
         if (C < batteryCapacity / 2)
         {

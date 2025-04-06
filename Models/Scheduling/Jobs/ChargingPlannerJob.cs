@@ -87,7 +87,7 @@ public class ChargingPlannerJob : IJob
             double currentSoc = GetCurrentSOC(plant);
             
             // Get tasks from algorithm
-            List<SchedulableChargeOrDischargeTask> nightlyTasks = 
+            List<SchedulableDispatchChargeOrDischargeTask> nightlyTasks = 
                 GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
             
             // Schedule each task with Quartz
@@ -101,9 +101,6 @@ public class ChargingPlannerJob : IJob
                     .UsingJobData("plantId", plant.Id)
                     .UsingJobData("plantName", plant.Name)
                     .UsingJobData("ipAddress", plant.IpAddress)
-                    .UsingJobData("plantCodes", plant.PlantCodes)
-                    .UsingJobData("taskType", nightlyTask.task.tasks.FirstOrDefault().dispatchSwitch)
-                    .UsingJobData("taskDuration", nightlyTask.task.tasks.FirstOrDefault().dispatchTime)
                     .UsingJobData("taskJson", JsonConvert.SerializeObject(nightlyTask.task))
                     .Build();
                 
@@ -113,12 +110,7 @@ public class ChargingPlannerJob : IJob
                     .Build();
                 
                 await scheduler.ScheduleJob(job, trigger);
-                _logger.LogInformation(
-                    "Scheduled {taskType} task for plant {plantName} at {time} for {duration} minutes", 
-                    Enum.GetName(typeof(JobType), nightlyTask.task.tasks.FirstOrDefault().dispatchSwitch),
-                    plant.Name,
-                    nightlyTask.timeOfSending,
-                    nightlyTask.task.tasks.FirstOrDefault().dispatchTime);
+                _logger.LogInformation("scheduled job for {time} to set dispatch to {watts}",nightlyTask.timeOfSending.ToString(), nightlyTask.task.dispatchPower.ToString());
             }
         }
     }
@@ -131,9 +123,9 @@ public class ChargingPlannerJob : IJob
     /// <param name="plant">the specified plant for this operation</param>
     /// <returns></returns>
     /// <exception cref="Exception"></exception>
-    public List<SchedulableChargeOrDischargeTask> GetChargeOrDischargeTasks(double T, double C, PVPlant plant)
+    public List<SchedulableDispatchChargeOrDischargeTask> GetChargeOrDischargeTasks(double T, double C, PVPlant plant)
     {
-        List<SchedulableChargeOrDischargeTask> tasks = new();
+        List<SchedulableDispatchChargeOrDischargeTask> tasks = new();
         if (plant.BatteryCapacity is null || plant.BatteryChargeRate is null || plant.BatteryDischargeRate is null)
             return tasks;
 
@@ -154,50 +146,51 @@ public class ChargingPlannerJob : IJob
         DateTime now = DateTime.Now;
 
         //11pm is 22:00 bc of fucking Daylight savings
-        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
+        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day-1, 22, 0, 0);
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
             return tasks;
+        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0).AddDays(0);
 
         if (C < batteryCapacity / 2)
         {
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM, 
-                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_1 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM, 
+                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
 
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_2 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1), 
+                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
 
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_3 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
+                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
 
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_4 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
+                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
 
             if(t_5>0)
-                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
-                    new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_5 * 60))));
+                tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
+                    new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
 
         }
         else
         {
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM, 
-                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_1 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM, 
+                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
 
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_2 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1), 
+                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
 
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_3 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
+                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
             
-            tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                new ChargeOrDischargeTask(plant, JobType.CHARGE, Convert.ToInt32(t_4 * 60))));
+            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
+                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
             
             if(t_5>0)
-                tasks.Add(new SchedulableChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
-                    new ChargeOrDischargeTask(plant, JobType.DISCHARGE, Convert.ToInt32(t_5 * 60))));
-            
+                tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
+                    new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));            
         }
-
+        tasks.Add(new SchedulableDispatchChargeOrDischargeTask(eightAm, 
+                new DispatchChargeDischargeTask(plant, JobType.STOP)));
         return tasks;
     }
     
@@ -211,35 +204,35 @@ public class ChargingPlannerJob : IJob
     /// <param name="plant">the plant you want the task to run on</param>
     /// <param name="task">The task you want to run on the plant</param>
     /// <returns></returns>
-    private async Task SendChargeOrDischargeTasks(PVPlant plant, ChargeOrDischargeTask task)
-    {
-        try
-        {
-            StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
-            string key = $"XSRF_{plant.Id}";
+    // private async Task SendChargeOrDischargeTasks(PVPlant plant,DispatchChargeDischargeTask task)
+    // {
+    //     try
+    //     {
+    //         StringContent content = new StringContent(task.ToJson(), Encoding.UTF8, "application/json");
+    //         string key = $"XSRF_{plant.Id}";
 
-            string XSRFTOKEN = _cache.GetData<string>(key)!;
-            if (XSRFTOKEN is null)
-            {
-                XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
-                _cache.SetData(key, XSRFTOKEN);
-            }
-            content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
-            var response =
-                await _httpClient.PostAsync(
-                    $"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", content);
-            if (response.IsSuccessStatusCode)
-                _logger.LogInformation(
-                    $"Sent task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.\nresponse: {response.Content.ReadAsStringAsync().Result}");
-            else
-                _logger.LogError(
-                    $"Failed to send task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, $"Failed to send charge or discharge task to plant {plant.Id} : {plant.Name}.");
-        }
-    }
+    //         string XSRFTOKEN = _cache.GetData<string>(key)!;
+    //         if (XSRFTOKEN is null)
+    //         {
+    //             XSRFTOKEN = Utils.GetInverterToken(_configuration["CianLogin:userName"]!, _configuration["CianLogin:systemCode"]!, _httpClient);
+    //             _cache.SetData(key, XSRFTOKEN);
+    //         }
+    //         content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
+    //         var response =
+    //             await _httpClient.PostAsync(
+    //                 $"https://{plant.IpAddress}:27200/rest/openapi/pvms/v1/vpp/chargeAndDischarge", content);
+    //         if (response.IsSuccessStatusCode)
+    //             _logger.LogInformation(
+    //                 $"Sent task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.\nresponse: {response.Content.ReadAsStringAsync().Result}");
+    //         else
+    //             _logger.LogError(
+    //                 $"Failed to send task to {plant.Id} : {plant.Name} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
+    //     }
+    //     catch (Exception ex)
+    //     {
+    //         _logger.LogError(ex, $"Failed to send charge or discharge task to plant {plant.Id} : {plant.Name}.");
+    //     }
+    // }
 
     /// <summary>
     /// Sets the working mode of the inverter

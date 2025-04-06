@@ -39,12 +39,12 @@ public class ChargeDischargeJob : IJob
             string ipAddress = dataMap.GetString("ipAddress");
             string taskJson = dataMap.GetString("taskJson");
 
-            ChargeOrDischargeTask task ;
+            DispatchChargeDischargeTask task ;
             try{
-                task = JsonConvert.DeserializeObject<ChargeOrDischargeTask>(taskJson);
+                task = JsonConvert.DeserializeObject<DispatchChargeDischargeTask>(taskJson);
             }catch(Exception ex)
             {
-                task=new();
+                task=new(new(),JobType.STOP);
             }
             // Send request to inverter
             StringContent content = new StringContent(taskJson, Encoding.UTF8, "application/json");
@@ -58,16 +58,16 @@ public class ChargeDischargeJob : IJob
             content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
             
             var response = await _httpClient.PostAsync(
-                $"https://{ipAddress}:27200/rest/openapi/pvms/nbi/v2/control/charge-and-discharge/async-task", 
+                $"https://{ipAddress}:27200/rest/openapi/pvms/nbi/v1/control/battery/battery-dispatch/async-task", 
                 content
             );
             
             if (response.IsSuccessStatusCode)
                 _logger.LogInformation(
-                    $"Sent task to {plantId}  to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
+                    $"Sent task to {plantId} to set dispatch to {task.dispatchPower}.");
             else
                 _logger.LogError(
-                    $"Failed to send task to {plantId} to {Enum.GetName(typeof(JobType), task.tasks.FirstOrDefault().dispatchSwitch)} for {task.tasks.FirstOrDefault().dispatchTime} minutes.");
+                    $"Failed to send task to {plantId} to set dispatch to {task.dispatchPower} for  minutes.");
         }
         catch (Exception ex)
         {

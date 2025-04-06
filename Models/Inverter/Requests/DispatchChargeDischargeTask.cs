@@ -3,7 +3,7 @@ using KepriAPI.Models.Tables;
 namespace KepriAPI.Models.Inverter.Requests;
 
 public class DispatchChargeDischargeTask{
-    string plantCode {get; set;}
+    public string plantCode {get; set;}
     public string batteryDn { get; set; }
     public int dispatchPower { get; set; }
     public DispatchChargeDischargeTask(PVPlant plant, JobType jobType)

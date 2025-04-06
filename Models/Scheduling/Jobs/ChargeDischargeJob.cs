@@ -39,7 +39,6 @@ public class ChargeDischargeJob : IJob
             string ipAddress = dataMap.GetString("ipAddress");
             string taskJson = dataMap.GetString("taskJson");
 
-            string xsrf = GetInverterToken("gerAPI", "Huawei2022", _httpClient);
             ChargeOrDischargeTask task ;
             try{
                 task = JsonConvert.DeserializeObject<ChargeOrDischargeTask>(taskJson);

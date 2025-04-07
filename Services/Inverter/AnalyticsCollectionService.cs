@@ -12,6 +12,7 @@ using KepriAPI.Models;
 using KepriAPI.Services.Caching;
 using KepriAPI.Models.Inverter.Responses;
 using System.Configuration;
+using KepriAPI.Models.Tables.PVPlant;
 
 namespace KepriAPI.Services.Inverter
 {
@@ -193,14 +194,6 @@ namespace KepriAPI.Services.Inverter
         {
             _timer?.Dispose();
         }
-
-
-
-
-
-
-        
-
 
         private static void toAnalyticRequestType(IEnumerable<PVPlant> plants, out List<PVPlantAnalyticsRequest> result)
         {

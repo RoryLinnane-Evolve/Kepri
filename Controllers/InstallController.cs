@@ -6,6 +6,7 @@ using NuGet.Protocol;
 using Supabase;
 using Dapper;
 using System.Security.Claims;
+using KepriAPI.Models.Tables.Install;
 
 namespace KepriAPI.Controllers
 {

@@ -1,0 +1,20 @@
+namespace KepriAPI.Models.Tables.PVPlant;
+
+public class CreatePVPlantRequest
+{
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string IpAddress { get; set; }
+    public string SolcastApiKey { get; set; }
+    public string SolcastResourceId { get; set; }
+    public string PlantCodes { get; set; }
+    public string InstallId { get; set; }
+    public string Name { get; set; }
+    public int? Azimuth { get; set; }
+    public int? Tilt { get; set; }
+    public double? InverterCapacityAC { get; set; }
+    public double? PanelsCapacityDC { get; set; }
+    public double? BatteryCapacity { get; set; }
+    public double? BatteryChargeSpeed { get; set; }
+    public double? BatteryDischargeSpeed { get; set; }
+}

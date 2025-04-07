@@ -6,6 +6,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Threading.Tasks;
 using KepriAPI.Models.Tables;
+using KepriAPI.Models.Tables.PVPlant;
 
 namespace KepriAPI.Models.Inverter.Requests
 {

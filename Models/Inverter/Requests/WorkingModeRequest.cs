@@ -1,4 +1,5 @@
 using KepriAPI.Models.Tables;
+using KepriAPI.Models.Tables.PVPlant;
 
 namespace KepriAPI.Models.Inverter.Requests;
 
@@ -6,7 +7,11 @@ public class WorkingModeRequest
 {
     public List<WorkingMode> tasks { get; set; }
 
-    public WorkingModeRequest(PVPlant plant, InverterOperationMode inverterMode, ChargeSetting chargeSetting, RedundantPVEPriority redundantPVEPriority){
+    public WorkingModeRequest(PVPlant plant, 
+    InverterOperationMode inverterMode, 
+    ChargeSetting chargeSetting, 
+    RedundantPVEPriority redundantPVEPriority, 
+    List<ChargingAndDischargingTimeWindow> times){
         tasks = [
             new(
                 plant.PlantCodes,
@@ -22,15 +27,7 @@ public class WorkingModeRequest
                     _ => "chargePreference"
                 },
                 Convert.ToInt32(plant.BatteryChargeRate),
-                DateTime.Now.ToString("HH:mm"),
-                DateTime.Now.AddHours(23).ToString("HH:mm"),
-                chargeSetting switch {
-                    ChargeSetting.CHARGE => "Charge",
-                    ChargeSetting.DISCHARGE => "Discharge",
-                    ChargeSetting.CHARGEORDISCHARGE => "Charge/Discharge",
-                    _ => "Charge/Discharge"
-                },
-                [1,2,3,4,5,6,7]
+                times                
             )
         ];
     }
@@ -56,15 +53,13 @@ public class WorkingModeRequest
         public string redundantPVEnergyPriority { get; set; }
         public int? allowedAcChargePower { get; set; }
         public List<ChargingAndDischargingTimeWindow> chargingAndDischargingTimeWindow { get; set; }
-        public WorkingMode(string _plantCode, string _operationMode, string _redundantPVEnergyPriority, int? _allowedAcChargePower, string _startTime, string _endTime, string _chargeOrDischarge,List<int> _repeat)
+        public WorkingMode(string _plantCode, string _operationMode, string _redundantPVEnergyPriority, int? _allowedAcChargePower, List<ChargingAndDischargingTimeWindow> times)
         {
             plantCode = _plantCode;
             operationMode = _operationMode;
             redundantPVEnergyPriority = _redundantPVEnergyPriority;
             allowedAcChargePower = _allowedAcChargePower;
-            chargingAndDischargingTimeWindow = [
-                new(_startTime,_endTime,_chargeOrDischarge,_repeat)
-            ];
+            chargingAndDischargingTimeWindow = times;
         }
 
     }

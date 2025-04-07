@@ -1,19 +1,23 @@
 using System.Data;
 using System.Text;
+using Azure;
 using Dapper;
 using KepriAPI.Models;
 using KepriAPI.Models.Inverter.Requests;
 using KepriAPI.Models.Inverter.Responses;
 using KepriAPI.Models.Scheduling;
 using KepriAPI.Models.Tables;
+using KepriAPI.Models.Tables.PVPlant;
 using KepriAPI.Services.Caching;
 using KepriAPI.Services.Inverter.Jobs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.VisualStudio.Web.CodeGeneration.Utils;
 using Newtonsoft.Json;
 using NuGet.Protocol;
 using Quartz;
 using Quartz.Spi;
 using Supabase;
+using static KepriAPI.Models.Inverter.Requests.WorkingModeRequest;
 using static KepriAPI.Utils;
 
 namespace KepriAPI.Services.Inverter;
@@ -77,41 +81,22 @@ public class ChargingPlannerJob : IJob
         {
             if (plant.IsNull()) continue;
             
-            WorkingModeRequest workingMode = new(plant, InverterOperationMode.THIRDPARTYDISPATCH,ChargeSetting.CHARGEORDISCHARGE,RedundantPVEPriority.CHARGEPREFERENCE);
-            //await SendSetWorkingModeTask(plant, workingMode);
+            
 
             _logger.Log(LogLevel.Information, "Scheduling charge and discharge tasks for {Id}-{Name}.", plant.Id, plant.Name);
-
-            double forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey);
-            double targetForMorning = GetDesiredSOC(forecastPower, plant);
+            SolcastForecast forecast = new SolcastForecast();
+            double forecastPower;
+            forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey,out forecast);
+            double targetForMorning = GetDesiredSOC(forecastPower, plant, forecast);
             double currentSoc = GetCurrentSOC(plant);
             
             // Get tasks from algorithm
-            List<SchedulableDispatchChargeOrDischargeTask> nightlyTasks = 
+            var nightlyTasks = 
                 GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
-            
-            // Schedule each task with Quartz
-            foreach (var nightlyTask in nightlyTasks)
-            {
-                // Create unique job and trigger for each task
-                
-                string jobId = $"charge-task-{plant.Id}-{Guid.NewGuid()}";
-                
-                IJobDetail job = JobBuilder.Create<ChargeDischargeJob>()
-                    .WithIdentity(jobId)
-                    .UsingJobData("plantId", plant.Id)
-                    .UsingJobData("plantName", plant.Name)
-                    .UsingJobData("ipAddress", plant.IpAddress)
-                    .UsingJobData("taskJson", JsonConvert.SerializeObject(nightlyTask.task))
-                    .Build();
-                
-                ITrigger trigger = TriggerBuilder.Create()
-                    .WithIdentity($"trigger-{jobId}")
-                    .StartAt(nightlyTask.timeOfSending)
-                    .Build();
-                
-                await scheduler.ScheduleJob(job, trigger);
-                _logger.LogInformation("scheduled job for {time} to set dispatch to {watts}",nightlyTask.timeOfSending.ToString(), nightlyTask.task.dispatchPower.ToString());
+            WorkingModeRequest workingMode = new(plant, InverterOperationMode.TOU,ChargeSetting.CHARGEORDISCHARGE,RedundantPVEPriority.FEEDTOGRID, nightlyTasks);
+            try{
+                string x = workingMode.ToJson();
+                await SendSetWorkingModeTask(plant, workingMode);
             }
         }
     }
@@ -124,9 +109,9 @@ public class ChargingPlannerJob : IJob
     /// <param name="plant">the specified plant for this operation</param>
     /// <returns></returns>
     /// <exception cref="Exception"></exception>
-    public List<SchedulableDispatchChargeOrDischargeTask> GetChargeOrDischargeTasks(double T, double C, PVPlant plant)
+    public List<ChargingAndDischargingTimeWindow> GetChargeOrDischargeTasks(double T, double C, PVPlant plant)
     {
-        List<SchedulableDispatchChargeOrDischargeTask> tasks = new();
+        List<ChargingAndDischargingTimeWindow> tasks = new();
         if (plant.BatteryCapacity is null || plant.BatteryChargeRate is null || plant.BatteryDischargeRate is null)
             return tasks;
 
@@ -146,52 +131,39 @@ public class ChargingPlannerJob : IJob
 
         DateTime now = DateTime.Now;
 
-        //11pm is 22:00 bc of fucking Daylight savings
-        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 22, 0, 0);
+        DateTime elevenPM = new DateTime(now.Year, now.Month, now.Day, 23, 0, 0);
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
             return tasks;
-        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0).AddDays(1);
-
+        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0);
+        List<int> repeat = [(int)elevenPM.DayOfWeek, (int)elevenPM.AddDays(1).DayOfWeek];
         if (C < batteryCapacity / 2)
         {
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM, 
-                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
+            tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", repeat));
 
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
+            tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", repeat));
 
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "charge", repeat));
 
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "discharge", repeat));
 
             if(t_5>0)
-                tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
-                    new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
-
+                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "charge", repeat));
         }
         else
         {
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM, 
-                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
+            tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", repeat));
 
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1), 
-                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
+            tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "charge", repeat));
 
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2), 
-                new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));
-            
-            tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3), 
-                new DispatchChargeDischargeTask(plant, JobType.CHARGE)));
-            
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "discharge", repeat));
+
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "charge", repeat));
+
             if(t_5>0)
-                tasks.Add(new SchedulableDispatchChargeOrDischargeTask(elevenPM.AddHours(t_1 + t_2 + t_3 + t_4), 
-                    new DispatchChargeDischargeTask(plant, JobType.DISCHARGE)));            
+                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "discharge", repeat));
         }
-        tasks.Add(new SchedulableDispatchChargeOrDischargeTask(eightAm, 
-                new DispatchChargeDischargeTask(plant, JobType.STOP)));
+
         return tasks;
     }
     
@@ -254,13 +226,13 @@ public class ChargingPlannerJob : IJob
             content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
             var response = await _httpClient.PostAsync($"https://{plant.IpAddress}:27200/rest/openapi/pvms/nbi/v1/control/battery/mode/async-task", content);
             if(!response.IsSuccessStatusCode){
-                _logger.LogError($"Error when setting the working mode of the inverter of plant {plant.Id} : {plant.Name}.\nHttpRequest returned a failure code: {response.Content.ReadAsStringAsync().Result}.");
+                _logger.LogError($"Error when setting the` working mode of the inverter of plant {plant.Id} : {plant.Name}.\nHttpRequest returned a failure code: {response.Content.ReadAsStringAsync().Result}.");
                 return;
             }
-            _logger.LogInformation($"Set working mode of plant {plant.Id} : {plant.Name}");
+            _logger.LogInformation($"Set working mode of plant {plant.Id} : {plant.Name}. response: {response.Content.ReadAsStringAsync().Result}");
             
         } catch (Exception ex){
-            _logger.LogError(ex, $"Error when setting the working mode of the inverter of plant {plant.Id} : {plant.Name}.");
+            _logger.LogError(ex, $"Error when setting the working mode of the inverter of plant {plant.Id} : {plant.Name}., ");
         }
     }
     #endregion
@@ -273,27 +245,30 @@ public class ChargingPlannerJob : IJob
     /// <param name="resourceId">The resource Id of the PV plant on solcast</param>
     /// <param name="solcast_api_key">The individual users api key for solcast</param>
     /// <returns></returns>
-    public double GetForecastPowerForNextDay(string resourceId, string solcast_api_key)
+    public double GetForecastPowerForNextDay(string resourceId, string solcast_api_key, out SolcastForecast _forecast)
     {
         try
         {
+
             double totalForecastEnergy = 0;
             var response = _httpClient.GetAsync($"https://api.solcast.com.au/rooftop_sites/{resourceId}/forecasts?format=json&api_key={solcast_api_key}").Result;
             string json = response.Content.ReadAsStringAsync().Result;
 
-            SolcastForecast forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
-            foreach (var f in forecast.Forecasts)
+            _forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
+            foreach (var f in _forecast.Forecasts)
             {
                 //If its between 8am and 11pm
                 if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(1) &&
-                f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(2))
+                f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(2)){
                     totalForecastEnergy += f.PvEstimate * 0.5;
+                }
             }
             return totalForecastEnergy;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error occurred when trying to get the Solcast forecast for the next day");
+            _forecast=null;
             return -1;
         }
     }
@@ -302,7 +277,7 @@ public class ChargingPlannerJob : IJob
     /// This method calculates the desired battery percentage for when the day rate starts 
     /// </summary>
     /// <returns>the percentage the battery should charge to</returns>
-    public double GetDesiredSOC(double forecastPower, PVPlant plant)
+    public double GetDesiredSOC(double forecastPower, PVPlant plant, SolcastForecast forecast)
     {
         try
         {
@@ -330,7 +305,50 @@ public class ChargingPlannerJob : IJob
             }
             var totalHouseUsage = result.total_usage;
             var T = totalHouseUsage - forecastPower;
-            return T < 0? 0 : T>(double)plant.BatteryCapacity! ? (double)plant.BatteryCapacity: T;
+            
+            return (T < 0) ? 0 : (T > (double)plant.BatteryCapacity!) ? (double)plant.BatteryCapacity : T;
+            
+            
+        //     using (var scope = _serviceProvider.CreateScope())
+        //     {
+        //         var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
+        //         var avg_load = _dbConnection.Query(
+        //             @"
+        //             SELECT
+        //                 DATE_TRUNC('hour', timestamp) + 
+        //                     INTERVAL '30 minutes' * FLOOR(EXTRACT(MINUTE FROM timestamp) / 30) AS half_hour_segment,
+        //                 AVG(load_power) AS avg_load_power
+        //             FROM
+        //                 realtime_data
+        //             WHERE
+        //                 timestamp BETWEEN '2025-04-06 00:00:00' AND '2025-04-07 00:00:00' AND plant_id=@plant_id
+        //             GROUP BY
+        //                 half_hour_segment
+        //             ORDER BY
+        //                 half_hour_segment;
+        //             ", 
+        //             new {
+        //                 plant_id=new Guid(plant.Id)
+        //             }
+        //         );
+        //         double clippedEnergy = 0;
+        //         var next_day_forecast = forecast.Forecasts.Where(
+        //                 f=>f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(1) &&
+        //         f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0
+        //             ));
+        //             int i = 0;
+        //     foreach(var row in avg_load){
+        //         var clippedEnergy_per_period = ((double)row.avg_load_power - next_day_forecast.AsList()[i]
+        //             .PvEstimate)*0.5;
+
+        //         if(clippedEnergy_per_period>0)
+        //             clippedEnergy+=clippedEnergy_per_period;
+        //         i++;
+        //     }
+        //     return clippedEnergy;
+        //     }
+
+            
         }
         catch (Exception ex)
         {

@@ -138,7 +138,12 @@ public class ChargingPlannerJob : IJob
         List<int> repeat = [(int)elevenPM.DayOfWeek, (int)elevenPM.AddDays(1).DayOfWeek];
         if (C < batteryCapacity / 2)
         {
-            tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", repeat));
+            if(t_1<1){
+                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", repeat));
+            }else{
+                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "charge", repeat));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), DateTime.Parse("00:00").AddHours(t_1-1).ToString("HH:mm"), "charge", repeat));
+            }
 
             tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", repeat));
 
@@ -151,8 +156,12 @@ public class ChargingPlannerJob : IJob
         }
         else
         {
-            tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", repeat));
-
+            if(t_1<1){
+                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", repeat));
+            }else{
+                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "discharge", repeat));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), DateTime.Parse("00:00").AddHours(t_1-1).ToString("HH:mm"), "discharge", repeat));
+            }
             tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "charge", repeat));
 
             tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "discharge", repeat));

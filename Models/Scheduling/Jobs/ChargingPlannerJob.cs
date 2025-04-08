@@ -92,8 +92,9 @@ public class ChargingPlannerJob : IJob
             // Get tasks from algorithm
             var nightlyTasks = GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
             WorkingModeRequest workingMode = new(plant, InverterOperationMode.TOU,RedundantPVEPriority.FEEDTOGRID, nightlyTasks);
-        
+
             string x = workingMode.ToJson();
+            _logger.LogInformation(x);
             await SendSetWorkingModeTask(plant, workingMode);
         }
     }

@@ -84,16 +84,14 @@ public class ChargingPlannerJob : IJob
             
 
             _logger.Log(LogLevel.Information, "Scheduling charge and discharge tasks for {Id}-{Name}.", plant.Id, plant.Name);
-            SolcastForecast forecast = new SolcastForecast();
-            double forecastPower;
-            forecastPower = GetForecastPowerForNextDay(plant.SolcastResourceId, plant.SolcastApiKey,out forecast);
-            double targetForMorning = GetDesiredSOC(forecastPower, plant, forecast);
+            
+            double clippedEnergy = GetClippedEnergy(plant);
+            double targetForMorning = (double)plant.BatteryCapacity-clippedEnergy;//GetDesiredSOC(forecastPower, plant, forecast);
             double currentSoc = GetCurrentSOC(plant);
             
             // Get tasks from algorithm
-            var nightlyTasks = 
-                GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
-            WorkingModeRequest workingMode = new(plant, InverterOperationMode.TOU,ChargeSetting.CHARGEORDISCHARGE,RedundantPVEPriority.FEEDTOGRID, nightlyTasks);
+            var nightlyTasks = GetChargeOrDischargeTasks(targetForMorning, currentSoc, plant);
+            WorkingModeRequest workingMode = new(plant, InverterOperationMode.TOU,RedundantPVEPriority.FEEDTOGRID, nightlyTasks);
         
             string x = workingMode.ToJson();
             await SendSetWorkingModeTask(plant, workingMode);
@@ -136,13 +134,19 @@ public class ChargingPlannerJob : IJob
             return tasks;
         DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0);
         List<int> repeat = [(int)elevenPM.DayOfWeek, (int)elevenPM.AddDays(1).DayOfWeek];
+        List<int> today = [(int)elevenPM.DayOfWeek];
+        List<int> tomorrow = [(int)elevenPM.AddDays(1).DayOfWeek];
+        
         if (C < batteryCapacity / 2)
         {
             if(t_1<1){
-                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", repeat));
+                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", today));
+                tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "discharge", today));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", tomorrow));
             }else{
-                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "charge", repeat));
-                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), DateTime.Parse("00:00").AddHours(t_1-1).ToString("HH:mm"), "charge", repeat));
+                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "charge", today));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "charge", tomorrow));
+                tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", tomorrow));
             }
 
             tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", repeat));
@@ -157,21 +161,24 @@ public class ChargingPlannerJob : IJob
         else
         {
             if(t_1<1){
-                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", repeat));
+                tasks.Add(new(elevenPM.ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", today));
+                tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "charge", today));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "charge", tomorrow));
+
             }else{
-                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "discharge", repeat));
-                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), DateTime.Parse("00:00").AddHours(t_1-1).ToString("HH:mm"), "discharge", repeat));
+                tasks.Add(new(elevenPM.ToString("HH:mm"), DateTime.Parse("23:59").ToString("HH:mm"), "discharge", today));
+                tasks.Add(new(DateTime.Parse("00:00").ToString("HH:mm"), elevenPM.AddHours(t_1).ToString("HH:mm"), "discharge", tomorrow));
+                tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "charge", tomorrow));
             }
-            tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "charge", repeat));
 
-            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "discharge", repeat));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "discharge", tomorrow));
 
-            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "charge", repeat));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "charge", tomorrow));
 
             if(t_5>0)
-                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "discharge", repeat));
+                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "discharge", tomorrow));
         }
-
+        
         return tasks;
     }
     
@@ -253,30 +260,33 @@ public class ChargingPlannerJob : IJob
     /// <param name="resourceId">The resource Id of the PV plant on solcast</param>
     /// <param name="solcast_api_key">The individual users api key for solcast</param>
     /// <returns></returns>
-    public double GetForecastPowerForNextDay(string resourceId, string solcast_api_key, out SolcastForecast _forecast)
+    public double GetClippedEnergy(PVPlant plant)
     {
         try
         {
 
             double totalForecastEnergy = 0;
-            var response = _httpClient.GetAsync($"https://api.solcast.com.au/rooftop_sites/{resourceId}/forecasts?format=json&api_key={solcast_api_key}").Result;
+            var response = _httpClient.GetAsync($"https://api.solcast.com.au/rooftop_sites/{plant.SolcastResourceId}/forecasts?format=json&api_key={plant.SolcastApiKey}").Result;
             string json = response.Content.ReadAsStringAsync().Result;
+            double clippedEnergy = 0;
 
-            _forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
+            var _forecast = JsonConvert.DeserializeObject<SolcastForecast>(json);
             foreach (var f in _forecast.Forecasts)
             {
                 //If its between 8am and 11pm
                 if (f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(1) &&
                 f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(2)){
                     totalForecastEnergy += f.PvEstimate * 0.5;
+                    var clipPeriod = f.PvEstimate-plant.InverterCapacityAC;
+                    if(clipPeriod > 0)
+                        clippedEnergy += (double)clipPeriod * 0.5; 
                 }
             }
-            return totalForecastEnergy;
+            return clippedEnergy;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error occurred when trying to get the Solcast forecast for the next day");
-            _forecast=null;
             return -1;
         }
     }
@@ -285,85 +295,74 @@ public class ChargingPlannerJob : IJob
     /// This method calculates the desired battery percentage for when the day rate starts 
     /// </summary>
     /// <returns>the percentage the battery should charge to</returns>
-    public double GetDesiredSOC(double forecastPower, PVPlant plant, SolcastForecast forecast)
-    {
-        try
-        {
-            dynamic result;
-            var Now = DateTime.Now;
-            using (var scope = _serviceProvider.CreateScope())
-            {
-                var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
-                result = _dbConnection.Query(
-                    @"
-                    SELECT AVG(load_power)*24 as total_usage
-                    FROM realtime_data 
-                    where plant_id = @plant_id
-                    LIMIT 2016
-                    ", 
-                    new {
-                        plant_id=new Guid(plant.Id)
-                    }
-                ).First();
-            }
-            if (result == null)
-            {
-                _logger.LogError("the database returned nothing when trying to get the target soc for 8am");
-                return -1;
-            }
-            var totalHouseUsage = result.total_usage;
-            var T = totalHouseUsage - forecastPower;
+    // public double GetDesiredSOC(double forecastPower, PVPlant plant, SolcastForecast forecast)
+    // {
+    //     // try
+    //     // {
+    //     //     dynamic result;
+    //     //     var Now = DateTime.Now;
+    //     //     using (var scope = _serviceProvider.CreateScope())
+    //     //     {
+    //     //         var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
+    //     //         result = _dbConnection.Query(
+    //     //             @"
+    //     //             SELECT AVG(load_power)*24 as total_usage
+    //     //             FROM realtime_data 
+    //     //             where plant_id = @plant_id
+    //     //             LIMIT 2016
+    //     //             ", 
+    //     //             new {
+    //     //                 plant_id=new Guid(plant.Id)
+    //     //             }
+    //     //         ).First();
+    //     //     }
+    //     //     if (result == null)
+    //     //     {
+    //     //         _logger.LogError("the database returned nothing when trying to get the target soc for 8am");
+    //     //         return -1;
+    //     //     }
+    //     //     var totalHouseUsage = result.total_usage;
+    //     //     var T = totalHouseUsage - forecastPower;
             
-            return (T < 0) ? 0 : (T > (double)plant.BatteryCapacity!) ? (double)plant.BatteryCapacity : T;
+    //     //     return (T < 0) ? 0 : (T > (double)plant.BatteryCapacity!) ? (double)plant.BatteryCapacity : T;
             
             
-        //     using (var scope = _serviceProvider.CreateScope())
-        //     {
-        //         var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
-        //         var avg_load = _dbConnection.Query(
-        //             @"
-        //             SELECT
-        //                 DATE_TRUNC('hour', timestamp) + 
-        //                     INTERVAL '30 minutes' * FLOOR(EXTRACT(MINUTE FROM timestamp) / 30) AS half_hour_segment,
-        //                 AVG(load_power) AS avg_load_power
-        //             FROM
-        //                 realtime_data
-        //             WHERE
-        //                 timestamp BETWEEN '2025-04-06 00:00:00' AND '2025-04-07 00:00:00' AND plant_id=@plant_id
-        //             GROUP BY
-        //                 half_hour_segment
-        //             ORDER BY
-        //                 half_hour_segment;
-        //             ", 
-        //             new {
-        //                 plant_id=new Guid(plant.Id)
-        //             }
-        //         );
-        //         double clippedEnergy = 0;
-        //         var next_day_forecast = forecast.Forecasts.Where(
-        //                 f=>f.PeriodEnd >= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0).AddDays(1) &&
-        //         f.PeriodEnd <= new DateTime(DateTime.Now.Year, DateTime.Now.Month, DateTime.Now.Day, 0, 0, 0
-        //             ));
-        //             int i = 0;
-        //     foreach(var row in avg_load){
-        //         var clippedEnergy_per_period = ((double)row.avg_load_power - next_day_forecast.AsList()[i]
-        //             .PvEstimate)*0.5;
+    //     using (var scope = _serviceProvider.CreateScope())
+    //     {
+    //         var _dbConnection = scope.ServiceProvider.GetRequiredService<IDbConnection>();
+    //         var avg_load = _dbConnection.Query(
+    //             @"
+    //             SELECT
+    //                 DATE_TRUNC('hour', timestamp) + 
+    //                     INTERVAL '30 minutes' * FLOOR(EXTRACT(MINUTE FROM timestamp) / 30) AS half_hour_segment,
+    //                 AVG(load_power) AS avg_load_power
+    //             FROM
+    //                 realtime_data
+    //             WHERE
+    //                 timestamp BETWEEN '2025-04-06 00:00:00' AND '2025-04-07 00:00:00' AND plant_id=@plant_id
+    //             GROUP BY
+    //                 half_hour_segment
+    //             ORDER BY
+    //                 half_hour_segment;
+    //             ", 
+    //             new {
+    //                 plant_id=new Guid(plant.Id)
+    //             }
+    //         );
+    //         double clippedEnergy = 0;
+    //         var now = DateTime.Now.AddHours(1);
+    //         DateTime start = new DateTime(now.Year,now.Month, now.Day).AddDays(1);
+    //         var end = start.AddHours(9);
+    //         var next_day_forecast = forecast.Forecasts;
+    //         List<Forecast> next_day = next_day_forecast;
+            
+    //     }
+    //     return clippedEnergy;
+    //     }
 
-        //         if(clippedEnergy_per_period>0)
-        //             clippedEnergy+=clippedEnergy_per_period;
-        //         i++;
-        //     }
-        //     return clippedEnergy;
-        //     }
-
-            
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error when getting the target state of charge for 8am");
-            return -1;
-        }
-    }
+        
+    
+    
 
     /// <summary>
     /// Gets the current state of charge of the battery of the given plant

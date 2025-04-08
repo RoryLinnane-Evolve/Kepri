@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Authorization;
 using KepriAPI.Services.Inverter;
 
 using Quartz;
-using KepriAPI.Models.DB;
 
 try
 {
@@ -36,9 +35,6 @@ try
     // Note the creation as a singleton.
     builder.Services.AddSingleton(provider => new Client(url, key, options));
     builder.Services.AddScoped<IDbConnection>(provider=>new NpgsqlConnection(builder.Configuration.GetConnectionString("DefaultConnection")));
-    builder.Services.AddDbContext<KepriDbContext>(options =>
-        options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"))
-    );
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
@@ -62,7 +58,7 @@ try
                 .ForJob(jobKey)
                 .WithIdentity("night-charging-trigger")
                 .StartNow()
-                //.WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22,0))
+                .WithSchedule(CronScheduleBuilder.DailyAtHourAndMinute(22,0))
         );
 
         q.UseSimpleTypeLoader();

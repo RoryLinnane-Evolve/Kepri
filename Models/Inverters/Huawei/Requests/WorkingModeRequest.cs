@@ -8,8 +8,7 @@ public class WorkingModeRequest
     public List<WorkingMode> tasks { get; set; }
 
     public WorkingModeRequest(PVPlant plant, 
-    InverterOperationMode inverterMode, 
-    ChargeSetting chargeSetting, 
+    InverterOperationMode inverterMode,
     RedundantPVEPriority redundantPVEPriority, 
     List<ChargingAndDischargingTimeWindow> times){
         tasks = [

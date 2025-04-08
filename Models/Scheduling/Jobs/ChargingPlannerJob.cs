@@ -180,6 +180,7 @@ public class ChargingPlannerJob : IJob
                 tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "discharge", tomorrow));
         }
         
+        tasks.Add(new(DateTime.Parse("08:00").ToString("HH:mm"), DateTime.Parse("23:00").ToString("HH:mm"), "discharge", tomorrow));
         return tasks;
     }
     

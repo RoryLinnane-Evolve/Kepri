@@ -150,14 +150,12 @@ public class ChargingPlannerJob : IJob
                 tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", tomorrow));
             }
 
-            tasks.Add(new(elevenPM.AddHours(t_1).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), "discharge", repeat));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "charge", tomorrow));
 
-            tasks.Add(new(elevenPM.AddHours(t_1+t_2).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), "charge", repeat));
-
-            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "discharge", repeat));
+            tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), "discharge", tomorrow));
 
             if(t_5>0)
-                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "charge", repeat));
+                tasks.Add(new(elevenPM.AddHours(t_1+t_2+t_3+t_4).ToString("HH:mm"), elevenPM.AddHours(t_1+t_2+t_3+t_4+t_5).ToString("HH:mm"), "charge", tomorrow));
         }
         else
         {

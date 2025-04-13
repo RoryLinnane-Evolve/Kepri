@@ -48,7 +48,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
         services.AddHostedService<AnalyticsCollectionService>();
 
-        services.AddSingleton(provider => new Client(configuration["Database:Url"]!, configuration["Database:PublicKey"], new SupabaseOptions
+
+        //DEBUGGING
+        string url = configuration["Database:Url"];
+        string pubkey = configuration["Database:PublicKey"];
+
+        Console.WriteLine($"SUPABASE:   {url}, {pubkey}");
+            
+        services.AddSingleton(provider => new Client(url, pubkey, new SupabaseOptions
         {
             AutoRefreshToken = true,
             AutoConnectRealtime = true,

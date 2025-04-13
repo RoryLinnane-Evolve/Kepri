@@ -1,0 +1,10 @@
+{
+    "configurations": [
+    {
+        "name": "C#: Kepri.API Debug",
+        "type": "dotnet",
+        "request": "launch",
+        "projectPath": "${workspaceFolder}/Kepri.API/Kepri.API.csproj"
+    }
+    ]
+}

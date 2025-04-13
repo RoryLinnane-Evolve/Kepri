@@ -3,20 +3,32 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "KepriAPI", "KepriAPI.csproj", "{606A18EC-10A0-43E3-A89F-8EFB6E536C97}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.API", "Kepri.API\Kepri.API.csproj", "{D3C8921D-4692-4E16-B0DB-13928BA799B4}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Domain", "Kepri.Domain\Kepri.Domain.csproj", "{EAB95A41-89FE-4958-9C59-E9707D64CF5F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Infrastructure", "Kepri.Infrastructure\Kepri.Infrastructure.csproj", "{75215663-229B-4EBC-89F5-C7C3052FEBE7}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{D3C8921D-4692-4E16-B0DB-13928BA799B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D3C8921D-4692-4E16-B0DB-13928BA799B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D3C8921D-4692-4E16-B0DB-13928BA799B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3C8921D-4692-4E16-B0DB-13928BA799B4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{EAB95A41-89FE-4958-9C59-E9707D64CF5F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{EAB95A41-89FE-4958-9C59-E9707D64CF5F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{EAB95A41-89FE-4958-9C59-E9707D64CF5F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{EAB95A41-89FE-4958-9C59-E9707D64CF5F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
-	EndGlobalSection
-	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{606A18EC-10A0-43E3-A89F-8EFB6E536C97}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{606A18EC-10A0-43E3-A89F-8EFB6E536C97}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{606A18EC-10A0-43E3-A89F-8EFB6E536C97}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{606A18EC-10A0-43E3-A89F-8EFB6E536C97}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

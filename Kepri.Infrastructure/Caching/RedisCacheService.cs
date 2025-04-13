@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
+using NuGet.Protocol;
 
 namespace Kepri.Infrastructure.Caching;
 
@@ -20,11 +21,15 @@ public class RedisCacheService : IRedisCacheService
 
     public void SetData<T>(string key, T data)
     {
-        var options = new DistributedCacheEntryOptions()
-        {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
-        };
-
-        _cache?.SetString(key, JsonSerializer.Serialize<T>(data), options);
+        try{
+            var options = new DistributedCacheEntryOptions()
+            {
+                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30)
+            };
+            
+            _cache?.SetString(key, data.ToJson(), options);
+        }catch(Exception ex){
+            Console.WriteLine($"Could not cache data of type {data!.GetType().ToString()} {ex.Message}");
+        }
     }
 }

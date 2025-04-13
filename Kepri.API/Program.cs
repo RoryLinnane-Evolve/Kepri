@@ -30,7 +30,7 @@ try
     builder.Services.AddHttpContextAccessor();
 
     //Debugging
-    Console.WriteLine("THIS IS THE CONNSTRING: {connstring}",builder.Configuration["ConnectionStrings:DefaultConnection"]);
+    Console.WriteLine($"THIS IS THE CONNSTRING: {builder.Configuration["ConnectionStrings:DefaultConnection"]}");
 
     builder.Services.AddInfrastructure(builder.Configuration);
 

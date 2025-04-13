@@ -29,6 +29,9 @@ try
 
     builder.Services.AddHttpContextAccessor();
 
+    //Debugging
+    Console.WriteLine("THIS IS THE CONNSTRING: {connstring}",builder.Configuration["ConnectionStrings:DefaultConnection"]);
+
     builder.Services.AddInfrastructure(builder.Configuration);
 
     //Allowing origins, should probably change this

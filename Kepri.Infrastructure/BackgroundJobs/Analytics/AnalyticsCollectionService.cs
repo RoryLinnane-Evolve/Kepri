@@ -92,12 +92,12 @@ namespace Kepri.API.Services.Inverter
             {
                 List<PVPlant> plants;
                 var _cache = scope.ServiceProvider.GetRequiredService<IRedisCacheService>();
-                plants = _cache.GetData<List<PVPlant>>("pv_plants")!;
+                plants = _cache.GetData<List<PVPlant>>("pv_analytics_plants")!;
 
                 if (plants is null)
                 {
                     plants = _supabase.From<PVPlant>().Get().Result.Models;
-                    _cache.SetData("pv_plants", plants);
+                    _cache.SetData("pv_analytics_plants", plants);
                 }
 
                 var inverterFactory = scope.ServiceProvider.GetRequiredService<IInverterFactory>();

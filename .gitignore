@@ -402,3 +402,4 @@ FodyWeavers.xsd
 *.sln.iml
 
 Misc/
+Kepri.API/appsettings.Development.json

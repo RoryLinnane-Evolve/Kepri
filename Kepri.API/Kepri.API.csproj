@@ -41,9 +41,4 @@
     <ProjectReference Include="..\Kepri.Infrastructure\Kepri.Infrastructure.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Models/Scheduling/Jobs/" />
-    <Folder Include="Services/Inverter/" />
-  </ItemGroup>
-
 </Project>

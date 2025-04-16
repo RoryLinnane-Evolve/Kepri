@@ -39,8 +39,6 @@ namespace Kepri.API.Controllers
                     return Results.BadRequest("Invalid granularity. Valid options are: minute, hour, day, week, month, year.");
                 }
 
-                _dbConnection.Open();
-
                 // Build the dynamic SELECT clause
                 string selectedFields = "";
                 if (options.BatterySOC) selectedFields += "AVG(realtime_data.battery_dod) as battery_dod,";

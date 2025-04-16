@@ -59,7 +59,6 @@ public abstract class BaseInverter : IInverter
 
         if (double.IsNaN(t_1) || double.IsNaN(t_3) || double.IsNaN(t_5))
             return tasks;
-        DateTime eightAm = new DateTime(now.Year,now.Month, now.Day, 7,0,0);
         
         if (C < batteryCapacity / 2)
         {

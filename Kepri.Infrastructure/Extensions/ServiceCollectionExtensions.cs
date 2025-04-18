@@ -6,6 +6,7 @@ using Kepri.API.Models;
 using Kepri.API.Services.Inverter;
 using Kepri.Domain.Inverters;
 using Kepri.Infrastructure.Caching;
+//using Kepri.Infrastructure.DB;
 using Kepri.Infrastructure.Inverters;
 using Kepri.Infrastructure.Services.Inverter;
 using Microsoft.AspNetCore.Authorization;
@@ -50,7 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
 
         //Sets the Analytics collection service running to collect the data from the inverters every 5 minutes 
-        //services.AddHostedService<AnalyticsCollectionService>();
+        services.AddHostedService<AnalyticsCollectionService>();
 
         StringCrypto.SetEncryptionConfiguration(configuration);
 
@@ -59,6 +60,18 @@ public static class ServiceCollectionExtensions
             AutoRefreshToken = true,
             AutoConnectRealtime = true,
         }));
+
+        //Adding the Efcore dbcontext
+        // services.AddDbContext<KepriDBContext>(options => 
+        //     options.UseNpgsql(
+        //         configuration.GetConnectionString("DefaultConnection"),
+        //         npgsqlOptions => npgsqlOptions.EnableRetryOnFailure(
+        //             maxRetryCount: 5,
+        //             maxRetryDelay: TimeSpan.FromSeconds(30),
+        //             errorCodesToAdd: null
+        //         )
+        //     )
+        // );
 
         //adds a db connection in case you need to run raw sql
         services.AddScoped<IDbConnection>(provider => new NpgsqlConnection(configuration.GetConnectionString("DefaultConnection")));

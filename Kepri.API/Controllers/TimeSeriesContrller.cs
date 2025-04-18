@@ -26,7 +26,7 @@ namespace Kepri.API.Controllers
             _supabase = supabase;
         }
 
-        [HttpGet]
+        [HttpPost]
         [Authorize]
         public async Task<IResult> Get([FromBody] TimeSeriesOptions options)
         {

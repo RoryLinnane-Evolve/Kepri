@@ -38,12 +38,20 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var result = _dbConnection.Query(@"SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id WHERE auth.users.id=@id", new { id = new Guid(customer_id) });
+                var result = await _dbConnection.QueryAsync(
+                    @"SELECT * FROM auth.users 
+                    JOIN customers ON auth.users.id = customers.id 
+                    WHERE auth.users.id=@id", 
+                    new { 
+                        id = new Guid(customer_id) 
+                    }
+                );
+                
                 return Results.Ok(result);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                _logger.LogError(ex.Message, "Error when selecting the customer from the database.");
                 return Results.Problem(ex.Message);
             }
         }
@@ -54,7 +62,7 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var result = _dbConnection.Query(
+                var result = await _dbConnection.QueryAsync(
                     @"SELECT * FROM auth.users 
                     JOIN customers ON auth.users.id = customers.id 
                     WHERE auth.users.id=@id",
@@ -62,7 +70,7 @@ namespace Kepri.API.Controllers
                      {
                          id = new Guid(User.FindFirst(ClaimTypes.NameIdentifier)?.Value!)
                      }
-                    );
+                );
                 return Results.Ok(result);
             }
             catch (Exception ex)
@@ -83,7 +91,7 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = _dbConnection.Query("SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id");
+                var response = await _dbConnection.QueryAsync("SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id");
                 return Results.Ok(response);
             }
             catch (Exception ex)
@@ -106,7 +114,7 @@ namespace Kepri.API.Controllers
             {
                 var session = await _supabase.Auth.SignUp(new_customer.Email, new_customer.Password);
 
-                if (session is not null)
+                if (session!.User!.Id is not null)
                 {
                     await _supabase.From<Customer>().Insert(new Customer()
                     {

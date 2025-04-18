@@ -45,8 +45,14 @@ public static class ServiceCollectionExtensions
 
         //Adding the redis caching service
         services.AddScoped<IRedisCacheService, RedisCacheService>();
+
+        //Adds a custom authorization handler for custom role policies
         services.AddScoped<IAuthorizationHandler, RoleAuthorizationHandler>();
-        services.AddHostedService<AnalyticsCollectionService>();
+
+        //Sets the Analytics collection service running to collect the data from the inverters every 5 minutes 
+        //services.AddHostedService<AnalyticsCollectionService>();
+
+        StringCrypto.SetEncryptionConfiguration(configuration);
 
         services.AddSingleton(provider => new Client(configuration["Database:Url"]!, configuration["Database:PublicKey"], new SupabaseOptions
         {
@@ -54,7 +60,9 @@ public static class ServiceCollectionExtensions
             AutoConnectRealtime = true,
         }));
 
+        //adds a db connection in case you need to run raw sql
         services.AddScoped<IDbConnection>(provider => new NpgsqlConnection(configuration.GetConnectionString("DefaultConnection")));
+
         //Adding quartz service
         services.AddQuartz(q =>
         {

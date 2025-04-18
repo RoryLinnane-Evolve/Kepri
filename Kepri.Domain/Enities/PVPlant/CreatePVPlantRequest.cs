@@ -1,4 +1,4 @@
-namespace Kepri.API.Models.Tables.PVPlant;
+namespace Kepri.Domain.Entities;
 
 public class CreatePVPlantRequest
 {

@@ -19,6 +19,7 @@ namespace Kepri.API.Controllers
         private readonly IDbConnection _dbConnection;
         private readonly ILogger<TimeSeriesController> _logger;
         private readonly Client _supabase;
+        private readonly string[] validGranularities = { "minute","15min", "hour", "day", "week", "month", "year" };
         public TimeSeriesController(IDbConnection dbConnection, ILogger<TimeSeriesController> logger, Client supabase)
         {
             _dbConnection = dbConnection;
@@ -28,15 +29,15 @@ namespace Kepri.API.Controllers
 
         [HttpPost]
         [Authorize]
-        public async Task<IResult> Get([FromBody] TimeSeriesOptions options)
+        public async Task<IResult> Post([FromBody] TimeSeriesOptions options)
         {
             try
             {
                 // Validate granularity
-                var validGranularities = new[] { "minute", "hour", "day", "week", "month", "year" };
+                
                 if (string.IsNullOrEmpty(options.Granularity) || !validGranularities.Contains(options.Granularity.ToLower()))
                 {
-                    return Results.BadRequest("Invalid granularity. Valid options are: minute, hour, day, week, month, year.");
+                    return Results.BadRequest("Invalid granularity. Valid options are: 15min, minute, hour, day, week, month, year.");
                 }
 
                 // Build the dynamic SELECT clause
@@ -49,7 +50,7 @@ namespace Kepri.API.Controllers
                 if (options.PVPower) selectedFields += "AVG(realtime_data.pv_power) as pv_power,";
                 if (options.DayIncome) selectedFields += "AVG(realtime_data.day_income) as day_income,";
 
-                // Remove the trailing comma
+                // Remove trailing comma
                 if (selectedFields.EndsWith(","))
                 {
                     selectedFields = selectedFields.Substring(0, selectedFields.Length - 1);
@@ -61,24 +62,39 @@ namespace Kepri.API.Controllers
                     return Results.BadRequest("No fields selected for the query.");
                 }
 
-                // Build the SQL query
+                string timeSeriesExpression;
+                string granularityParam = options.Granularity.ToLower();
+                
+                // Special handling for 15-minute intervals
+                if (granularityParam == "15min")
+                {
+                    // Round to nearest 15-minute interval
+                    timeSeriesExpression = "DATE_TRUNC('hour', timestamp) + INTERVAL '15 min' * ROUND(EXTRACT(MINUTE FROM timestamp) / 15.0)";
+                }
+                else
+                {
+                    // Use standard DATE_TRUNC for other granularities
+                    timeSeriesExpression = "DATE_TRUNC(@Granularity, timestamp)";
+                }
+
+                // Build the SQL query with dynamic time bucketing
                 string sql = $@"
                 SELECT 
-                    DATE_TRUNC(@Granularity, timestamp) as timestamp,
+                    {timeSeriesExpression} as timestamp,
                     {selectedFields}
                 FROM 
                     realtime_data
                 WHERE 
                     timestamp >= @From AND timestamp <= @To AND plant_id = @PlantId
                 GROUP BY 
-                    DATE_TRUNC(@Granularity, timestamp)
+                    {timeSeriesExpression}
                 ORDER BY 
                     timestamp ASC;";
 
                 // Execute the query using Dapper
                 var parameters = new
                 {
-                    Granularity = options.Granularity,
+                    Granularity = granularityParam == "15min" ? "hour" : granularityParam, // Only used if not 15min
                     From = options.From,
                     To = options.To,
                     PlantId = new Guid(options.PlantId)
@@ -90,7 +106,7 @@ namespace Kepri.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error occurred while fetching taddime series data.");
+                _logger.LogError(ex, "Error occurred while fetching time series data.");
                 return Results.Problem("An error occurred while processing your request.");
             }
             finally

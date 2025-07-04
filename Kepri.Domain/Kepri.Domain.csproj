@@ -17,6 +17,7 @@
   <ItemGroup>
     <Folder Include="DBModels/" />
     <Folder Include="DBModels/Quartz/" />
+    <Folder Include="RLModels/" />
   </ItemGroup>
 
 </Project>

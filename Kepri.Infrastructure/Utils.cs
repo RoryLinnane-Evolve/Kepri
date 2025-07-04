@@ -5,6 +5,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Data;
 using Dapper;
+using System.Text.Json;
+using Microsoft.Extensions.Configuration;
+using Kepri.Infrastructure.GeoApify;
 
 namespace Kepri.Infrastructure;
 
@@ -58,5 +61,21 @@ public static class Utils
         {
             return deriveBytes.GetBytes(keySize);
         }
+    }
+
+    
+
+    /// <summary>
+    /// Converts a time to a cron expression.
+    /// </summary>
+    /// <param name="time"></param>
+    /// <param name="includeSeconds"></param>
+    /// <returns></returns>
+    public static string ToCronExpression(TimeOnly time, bool includeSeconds = false)
+    {
+        if (includeSeconds)
+            return $"0 {time.Minute} {time.Hour} * * ?";
+        else
+            return $"{time.Minute} {time.Hour} * * *";
     }
 }

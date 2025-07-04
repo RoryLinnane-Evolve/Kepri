@@ -6,11 +6,25 @@ using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Kepri.API.Models.Tables;
 using Kepri.API.Models.Tables.PVPlant;
+using Kepri.Domain.DBModels;
 using Kepri.Domain.Entities;
+using Kepri.Domain.Inverters;
+using Kepri.Domain.Schemas.Requests;
+using Kepri.Infrastructure.BackgroundJobs.Battery;
+using Kepri.Infrastructure.DB;
+using Kepri.Infrastructure.Extensions;
+using Kepri.Infrastructure.Inverters;
+using Kepri.Infrastructure.Services.PvPlants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Internal;
+using Microsoft.IdentityModel.Tokens;
 using NuGet.Protocol;
+using Quartz;
+using Solcast.Models;
 using Supabase;
+using static Kepri.Infrastructure.Utils;
 
 namespace Kepri.API.Controllers
 {
@@ -18,17 +32,31 @@ namespace Kepri.API.Controllers
     [Route("api/[controller]")]
     public class PVPlantController : ControllerBase
     {
-        private readonly Client _supabase;
         private readonly ILogger<PVPlantController> _logger;
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
-
-        public PVPlantController(Client supabase, ILogger<PVPlantController> logger, IConfiguration configuration)
+        private readonly KepriDBContext _dbContext;
+        private readonly IInverterFactory _inverterFactory;
+        private readonly QuartzDbContext _quartxDbContext;
+        private readonly IScheduler _scheduler;
+        private readonly IPvPlantService _pvPlantService;
+        public PVPlantController(
+            ILogger<PVPlantController> logger, 
+            IConfiguration configuration, 
+            KepriDBContext dbContext, 
+            IInverterFactory inverterFactory,
+            QuartzDbContext quartzDbContext,
+            IScheduler scheduler,
+            IPvPlantService pvPlantService)
         {
-            _supabase = supabase;
             _logger = logger;
             _configuration = configuration;
             _httpClient = new HttpClient();
+            _dbContext = dbContext;
+            _inverterFactory = inverterFactory;
+            _quartxDbContext = quartzDbContext;
+            _scheduler=scheduler;
+            _pvPlantService = pvPlantService;
         }
 
         /// <summary>
@@ -42,8 +70,10 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _supabase.From<PVPlant>().Where(x => x.Id == plant_id).Get();
-                return Results.Ok(response.Model.ToJson());
+                var response = await _dbContext.PvPlants.Where(
+                    x=>x.Id == new Guid(plant_id) && 
+                ).FirstOrDefaultAsync();
+                return Results.Ok(response);
             }
             catch (Exception ex)
             {
@@ -59,13 +89,15 @@ namespace Kepri.API.Controllers
         /// <returns></returns>
         [HttpGet]
         [Authorize]
-        [Route("ByInstallId")]
-        public async Task<IResult> GetByInstallId(string install_id)
+        [Route("ByInstallerId")]
+        public async Task<IResult> GetByInstallerId(string installer_id)
         {
             try
             {
-                var response = await _supabase.From<PVPlant>().Where(x => x.InstallId == install_id).Get();
-                return Results.Ok(response.Models.ToJson());
+                var response = await _dbContext.PvPlants.Where(
+                    x=>x.InstallerId == new Guid(installer_id)
+                ).ToListAsync();
+                return Results.Ok(response);
             }
             catch (Exception ex)
             {
@@ -75,7 +107,7 @@ namespace Kepri.API.Controllers
         }
 
         /// <summary>
-        /// Adds a plant to the db
+        /// Adds a plant to the db with the inverter specific details too
         /// </summary>
         /// <param name="plant"></param>
         /// <returns></returns>
@@ -83,66 +115,18 @@ namespace Kepri.API.Controllers
         [Authorize]
         public async Task<IResult> Post([FromBody] CreatePVPlantRequest plant)
         {
-            if (plant is null)
-            {
-                return Results.BadRequest("Plant contains null values.");
-            }
-
             try
             {
-                // Create the PVPlant object to insert
-                var plantToInsert = new PVPlant
-                {
-                    Latitude = plant.Latitude,
-                    Longitude = plant.Longitude,
-                    IpAddress = plant.IpAddress,
-                    SolcastApiKey = plant.SolcastApiKey,
-                    SolcastResourceId = plant.SolcastResourceId,
-                    PlantCodes = plant.PlantCodes,
-                    InstallId = plant.InstallId,
-                    Name = plant.Name,
-                    Azimuth = plant.Azimuth,
-                    Tilt = plant.Tilt,
-                    InverterCapacityAC = plant.InverterCapacityAC,
-                    PanelsCapacityDC = plant.PanelsCapacityDC,
-                    BatteryCapacity = plant.BatteryCapacity,
-                    BatteryChargeRate = plant.BatteryChargeSpeed,
-                    BatteryDischargeRate = plant.BatteryDischargeSpeed,
-                    CreatedAt = DateTime.Now
-                };
-
-                // Fetch the address using Geoapify API
-                string apikey = _configuration["Geoapify:ApiKey"]!;
-                var geoApiUrl = $"https://api.geoapify.com/v1/geocode/reverse?lat={plant.Latitude}&lon={plant.Longitude}&apiKey={apikey}";
-                var response = await _httpClient.GetAsync(geoApiUrl);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var responseContent = await response.Content.ReadAsStringAsync();
-                    var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                    var geoLocationResponse = JsonSerializer.Deserialize<GeoLocationResponse>(responseContent, options);
-
-                    plantToInsert.Address = geoLocationResponse?.Features?.FirstOrDefault()?.Properties?.City ?? "";
-                }
-                else
-                {
-                    plantToInsert.Address = "";
-                }
-
-                // Insert the plant into the database
-                var result = await _supabase.From<PVPlant>().Insert(plantToInsert);
-
-                if (result.Model is not null)
-                {
-                    return Results.Ok(result.Model.Id);
-                }
-
-                return Results.Problem("Error adding to the database.");
+                if (plant.IsNull())
+                    return Results.BadRequest("There were null fields in your request. Please check all required fields.");
+                
+                await _pvPlantService.CreatePvPlant(plant);
+        
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while adding the PV plant.");
-                return Results.Problem("An unexpected error occurred.");
+                _logger.LogError(ex, "Error creating PV Plant: {Message}", ex.Message);
+                return Results.Problem("An error occurred while creating the PV plant: " + ex.Message);
             }
         }
 
@@ -153,12 +137,41 @@ namespace Kepri.API.Controllers
         /// <returns></returns>
         [HttpPut]
         [Authorize]
-        public async Task<IResult> Put([FromBody] PVPlant plant)
+        public IResult Put([FromBody] UpdatePVPlantRequest plant)
         {
             try
             {
-                var response = await _supabase.From<PVPlant>().Update(plant);
-                return Results.Ok(response.Model.ToJson());
+                _dbContext.Update((PvPlant)plant);
+                switch (plant.InverterTypeId)
+                {
+                    case 1:
+                        if (plant.HuaweiDetails!.IsNull())
+                            break;
+
+                        _dbContext.Update(new HuaweiDetail()
+                        {
+                            Id = plant.Id,
+                            SystemCode = plant.HuaweiDetails.SystemCode,
+                            UserName = plant.HuaweiDetails.UserName
+                        });
+                        break;
+                    case 2:
+                        if (plant.SolisDetails!.IsNull())
+                            break;
+
+                        _dbContext.Update(new SolisDetail()
+                        {
+                            Id = plant.Id,
+                            SolisApiKey = plant.SolisDetails.SolisApiKey.EncryptSecret(),
+                            SolisApiSecret = plant.SolisDetails.SolisApiSecret.EncryptSecret()
+                        });
+                        break;
+                    default:
+                        break;
+                }
+
+                _ = _dbContext.SaveChangesAsync();
+                return Results.Ok();
             }
             catch (Exception ex)
             {
@@ -178,29 +191,10 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                await _supabase.From<PVPlant>().Where(x => x.Id == plant_id).Delete();
-                return Results.Ok(plant_id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex.Message);
-                return Results.Problem(ex.Message);
-            }
-        }
-
-        /// <summary>
-        /// Deletes the all the plants associated with the given install id
-        /// </summary>
-        /// <param name="install_id"></param>
-        /// <returns></returns>
-        [HttpDelete]
-        [Authorize]
-        [Route("ByInstallId")]
-        public async Task<IResult> DeleteByInstall(string install_id)
-        {
-            try
-            {
-                await _supabase.From<PVPlant>().Where(x => x.InstallId == install_id).Delete();
+                await _dbContext.PvPlants.Where(
+                    x=>x.Id == new Guid(plant_id)
+                ).ExecuteDeleteAsync();
+                _dbContext.SaveChanges();
                 return Results.Ok();
             }
             catch (Exception ex)
@@ -209,25 +203,5 @@ namespace Kepri.API.Controllers
                 return Results.Problem(ex.Message);
             }
         }
-    }
-    public class GeoLocationResponse
-    {
-        [JsonPropertyName("features")]
-        public List<Feature> Features { get; set; } = default!;
-    }
-
-    public class Feature
-    {
-        [JsonPropertyName("properties")]
-        public Properties Properties { get; set; } = default!;
-    }
-
-    public class Properties
-    {
-        [JsonPropertyName("city")]
-        public string City { get; set; } = default!;
-
-        [JsonPropertyName("formatted")]
-        public string FormattedAddress { get; set; } = default!;
     }
 }

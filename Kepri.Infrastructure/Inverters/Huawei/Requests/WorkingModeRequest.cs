@@ -1,36 +1,58 @@
 using Kepri.API.Models.Tables;
 using Kepri.API.Models.Tables.PVPlant;
+using Kepri.Domain.DBModels;
 using Kepri.Domain.Entities;
+using Kepri.Infrastructure.DB;
+using Newtonsoft.Json;
 
 namespace Kepri.Domain.Inverters.Huawei;
 
 public class WorkingModeRequest
 {
-    public List<WorkingMode> tasks { get; set; }
+    
+    public List<WorkingMode>? tasks { get; set; }
 
-    public WorkingModeRequest(PVPlant plant, 
+    public WorkingModeRequest(PvPlant plant, 
+    HuaweiDetail details,
     InverterOperationMode inverterMode,
     RedundantPVEPriority redundantPVEPriority, 
     List<ChargingAndDischargingTimeWindow> times){
         tasks = [
             new(
-                plant.PlantCodes,
+                details.PlantCodes!,
                 inverterMode switch{
                     InverterOperationMode.TOU=>"TOU",
                     InverterOperationMode.MAXSELFCONSUMPTION=>"maximumSelfConsumption",
                     InverterOperationMode.THIRDPARTYDISPATCH=>"thirdPartyDispatch",
-                    _=>"thirdPartyDispatch"
+                    _=>"TOU"
                 },
                 redundantPVEPriority switch{
                     RedundantPVEPriority.FEEDTOGRID => "fedToGridPreference",
                     RedundantPVEPriority.CHARGEPREFERENCE => "chargePreference",
                     _ => "chargePreference"
                 },
-                Convert.ToInt32(plant.BatteryChargeRate),
+                Convert.ToInt32(plant.BatteryChargeRateAc),
                 times                
             )
         ];
     }
+
+    public WorkingModeRequest(PvPlant plant, 
+    HuaweiDetail details,
+    InverterOperationMode inverterMode){
+        tasks = [
+            new(
+                details.PlantCodes!,
+                inverterMode switch{
+                    InverterOperationMode.TOU=>"TOU",
+                    InverterOperationMode.MAXSELFCONSUMPTION=>"maximumSelfConsumption",
+                    InverterOperationMode.THIRDPARTYDISPATCH=>"thirdPartyDispatch",
+                    _=>"TOU"
+                }
+            )
+        ];
+    }
+
     public class ChargingAndDischargingTimeWindow
     {
         public string startTime { get; set; }
@@ -50,9 +72,9 @@ public class WorkingModeRequest
     {
         public string plantCode { get; set; }
         public string operationMode { get; set; }
-        public string redundantPVEnergyPriority { get; set; }
+        public string? redundantPVEnergyPriority { get; set; }
         public int? allowedAcChargePower { get; set; }
-        public List<ChargingAndDischargingTimeWindow> chargingAndDischargingTimeWindow { get; set; }
+        public List<ChargingAndDischargingTimeWindow>? chargingAndDischargingTimeWindow { get; set; }
         public WorkingMode(string _plantCode, string _operationMode, string _redundantPVEnergyPriority, int? _allowedAcChargePower, List<ChargingAndDischargingTimeWindow> times)
         {
             plantCode = _plantCode;
@@ -62,6 +84,11 @@ public class WorkingModeRequest
             chargingAndDischargingTimeWindow = times;
         }
 
+        public WorkingMode(string _plantCode, string _operationMode)
+        {
+            plantCode=_plantCode;
+            operationMode=_operationMode;
+        }
     }
 
     

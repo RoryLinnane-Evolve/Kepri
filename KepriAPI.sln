@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Domain", "Kepri.Domai
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Infrastructure", "Kepri.Infrastructure\Kepri.Infrastructure.csproj", "{75215663-229B-4EBC-89F5-C7C3052FEBE7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Tests", "Kepri.Tests\Kepri.Tests.csproj", "{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,10 @@ Global
 		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{75215663-229B-4EBC-89F5-C7C3052FEBE7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -122,7 +122,7 @@ namespace Kepri.API.Controllers
         {
             public DateTime From { get; set; }
             public DateTime To { get; set; }
-            public string? PlantId { get; set; }
+            public string PlantId { get; set; } = default!;
             public string? Granularity { get; set; }
             public bool BatteryDOD { get; set; }
             public bool BatterySOC { get; set; }

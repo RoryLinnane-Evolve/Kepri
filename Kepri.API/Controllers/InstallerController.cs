@@ -1,7 +1,9 @@
 using Kepri.API.Models.Tables;
-using Kepri.Domain.Entities;
+using Kepri.Domain.DBModels;
+using Kepri.Infrastructure.DB;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using NuGet.Protocol;
 using Supabase;
 
@@ -11,17 +13,17 @@ namespace Kepri.API.Controllers
     [Route("api/[controller]")]
     public class InstallerController : ControllerBase
     {
-        private readonly Client _supabase;
         private readonly ILogger<InstallerController> _logger;
+        private readonly KepriDBContext _dbContext;
 
-        public InstallerController(Client supabase, ILogger<InstallerController> logger)
+        public InstallerController(ILogger<InstallerController> logger, KepriDBContext dbContext)
         {
             _logger = logger;
-            _supabase = supabase;
+            _dbContext = dbContext;
         }
 
         /// <summary>
-        /// Gets an installer by the installers id
+        /// Gets an installer by the installer's ID
         /// </summary>
         /// <param name="installer_id"></param>
         /// <returns></returns>
@@ -31,8 +33,12 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _supabase.From<Installer>().Where(x => x.Id == installer_id).Get();
-                return Results.Ok(response.Model.ToJson());
+                var installer = await _dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
+                if (installer == null)
+                {
+                    return Results.NotFound("Installer not found.");
+                }
+                return Results.Ok(installer);
             }
             catch (Exception ex)
             {
@@ -48,12 +54,12 @@ namespace Kepri.API.Controllers
         [HttpGet]
         [Authorize]
         [Route("GetAll")]
-        public async Task<IResult> Get()
+        public async Task<IResult> GetAll()
         {
             try
             {
-                var response = await _supabase.From<Installer>().Get();
-                return Results.Ok(response.Models.ToJson());
+                var installers = await _dbContext.Installers.ToListAsync();
+                return Results.Ok(installers);
             }
             catch (Exception ex)
             {
@@ -63,43 +69,29 @@ namespace Kepri.API.Controllers
         }
 
         /// <summary>
-        /// Inserts a new User with the installer data too
+        /// Inserts a new installer
         /// </summary>
         /// <param name="new_installer"></param>
         /// <returns></returns>
         [HttpPost]
         [Authorize]
-        public async Task<IResult> Post([FromBody] CreateInstallerRequest new_installer)
+        public async Task<IResult> Post([FromBody] Installer new_installer)
         {
             try
             {
-                var session = await _supabase.Auth.SignUp(new_installer.Email, new_installer.Password);
-
-                if (session is not null)
-                {
-                    await _supabase.From<Installer>().Insert(new Installer()
-                    {
-                        Id = session.User!.Id!,
-                        CompanyName = new_installer.CompanyName,
-                        RepresentativeName = new_installer.RepresentativeName,
-                        RegistrationId = new_installer.RegistrationId
-                    });
-                }
-                else
-                {
-                    return Results.Problem();
-                }
-                return Results.Ok(session);
+                await _dbContext.Installers.AddAsync(new_installer);
+                await _dbContext.SaveChangesAsync();
+                return Results.Ok(new_installer);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex.Message);
-                return Results.BadRequest(ex.Message.ToString());
+                return Results.BadRequest(ex.Message);
             }
         }
 
         /// <summary>
-        /// Updates an installer in the db
+        /// Updates an installer in the database
         /// </summary>
         /// <param name="installer"></param>
         /// <returns></returns>
@@ -109,8 +101,9 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _supabase.From<Installer>().Update(installer);
-                return Results.Ok(response.Model.ToJson());
+                _dbContext.Installers.Update(installer);
+                await _dbContext.SaveChangesAsync();
+                return Results.Ok(installer);
             }
             catch (Exception ex)
             {
@@ -120,7 +113,7 @@ namespace Kepri.API.Controllers
         }
 
         /// <summary>
-        /// Deletes an installer from the db ***WARNING. THIS DELETES ALL INSTALLS AND PLANTS RELATED TO THIS USER***
+        /// Deletes an installer from the database
         /// </summary>
         /// <param name="installer_id"></param>
         /// <returns></returns>
@@ -130,7 +123,14 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                await _supabase.From<Installer>().Where(x => x.Id == installer_id).Delete();
+                var installer = await _dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
+                if (installer == null)
+                {
+                    return Results.NotFound("Installer not found.");
+                }
+
+                _dbContext.Installers.Remove(installer);
+                await _dbContext.SaveChangesAsync();
                 return Results.Ok();
             }
             catch (Exception ex)

@@ -1,41 +1,32 @@
-using System;
-using System.Configuration;
-using System.Runtime.CompilerServices;
-using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
-using Kepri.API.Models;
-using Kepri.API.Models.Tables;
-using Kepri.API.Models.Tables.PVPlant;
-using Kepri.Domain.Entities;
+using Kepri.Domain.DBModels;
 using Kepri.Domain.Inverters;
-using Kepri.Infrastructure;
 using Kepri.Infrastructure.Caching;
+using Kepri.Infrastructure.DB;
+using Kepri.Infrastructure.Inverters;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Newtonsoft.Json;
 using Supabase;
 
 namespace Kepri.API.Services.Inverter
 {
     public class AnalyticsCollectionService : IHostedService, IDisposable
     {
-        private readonly Client _supabase;
         private readonly ILogger<AnalyticsCollectionService> _logger;
         private readonly IServiceProvider _serviceProvider;
         private PeriodicTimer _timer = new(TimeSpan.FromMinutes(5));
         private readonly HttpClient httpClient;
         private readonly IConfiguration _configuration;
+        private readonly KepriDBContext _dbContext;
         public AnalyticsCollectionService(
             Client supabase,
             ILogger<AnalyticsCollectionService> logger,
             IServiceProvider serviceProvider,
-            IConfiguration configuration
+            IConfiguration configuration,
+            KepriDBContext dbContext
         )
         {
-            _supabase = supabase;
             _logger = logger;
             _serviceProvider = serviceProvider;
             _configuration = configuration;
@@ -50,6 +41,7 @@ namespace Kepri.API.Services.Inverter
             {
                 Timeout = TimeSpan.FromSeconds(10)
             };
+            _dbContext = dbContext;
         }
         /// <summary>
         /// Runs when the service is started
@@ -90,26 +82,19 @@ namespace Kepri.API.Services.Inverter
             var now = DateTime.Now;
             using (var scope = _serviceProvider.CreateScope())
             {
-                List<PVPlant> plants;
-                var _cache = scope.ServiceProvider.GetRequiredService<IRedisCacheService>();
-                plants = _cache.GetData<List<PVPlant>>("pv_analytics_plants")!;
-
-                if (plants is null)
-                {
-                    plants = _supabase.From<PVPlant>().Get().Result.Models;
-                    _cache.SetData("pv_analytics_plants", plants);
-                }
+                (List<PvPlant> plants, List<dynamic> details) = GetData();
+                
 
                 var inverterFactory = scope.ServiceProvider.GetRequiredService<IInverterFactory>();
                 foreach (var plant in plants)
                 {
                     _logger.LogInformation($"Analytics collected for {plant.Id}: {plant.Name}...");
-                    var inverter = inverterFactory.CreateInverter(plant);
-                    RealTimeData dataToInsert = await inverter.GetRealTimeData();
+                    var inverter = inverterFactory.CreateInverter(plant, details.Where(x=>x.Id==plant.Id));
+                    RealtimeDatum dataToInsert = await inverter.GetRealTimeData();
 
                     try
                     {
-                        await _supabase.From<RealTimeData>().Insert(dataToInsert);
+                        _dbContext.RealtimeData.Add(dataToInsert);
                     }
                     catch (Exception ex)
                     {
@@ -131,18 +116,29 @@ namespace Kepri.API.Services.Inverter
             _timer?.Dispose();
         }
 
-        private static void toAnalyticRequestType(IEnumerable<PVPlant> plants, out List<PVPlantAnalyticsRequest> result)
-        {
-            result = new();
-            foreach (PVPlant plant in plants)
+        private (List<PvPlant>, List<dynamic>) GetData(){
+            using (var scope = _serviceProvider.CreateScope())
             {
-                result.Add(new PVPlantAnalyticsRequest()
+                List<PvPlant> plants;
+                List<dynamic> details;
+                var _cache = scope.ServiceProvider.GetRequiredService<IRedisCacheService>();
+                plants = _cache.GetData<List<PvPlant>>("pv_analytics_plants")!;
+                
+                if (plants is null)
                 {
-                    Id = plant.Id,
-                    Name = plant.Name,
-                    PlantCodes = plant.PlantCodes,
-                    IpAddress = plant.IpAddress
-                });
+                    plants = _dbContext.PvPlants.ToList();
+                    _cache.SetData("pv_analytics_plants", plants);
+                }
+                
+                details = _cache.GetData<List<dynamic>>("pv_anlytics_plants_details")!;
+
+                if(details is null)
+                {
+                    details = _dbContext.HuaweiDetails.ToList<dynamic>();
+                    _cache.SetData("pv_analytics_plants_details", plants);
+                }
+
+                return (plants, details);
             }
         }
     }

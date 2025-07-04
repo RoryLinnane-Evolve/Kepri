@@ -24,13 +24,11 @@ try
     builder.Logging.AddConsole();
 
     // Add services to the container.
-    builder.Services.AddControllers();
-    
+    builder.Services.AddControllers();    
 
     builder.Services.AddHttpContextAccessor();
 
-
-    builder.Services.AddInfrastructure(builder.Configuration);
+    builder.AddInfrastructure();
 
     //Allowing origins, should probably change this
     var  MyAllowSpecificOrigins = "_myAllowSpecificOrigins";
@@ -58,8 +56,6 @@ try
     {
         app.UseDeveloperExceptionPage();
     }
-
-
 
     app.UseHttpsRedirection();
     app.UseAuthentication();

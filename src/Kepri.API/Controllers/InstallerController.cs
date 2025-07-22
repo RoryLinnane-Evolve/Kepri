@@ -1,4 +1,3 @@
-using Kepri.API.Models.Tables;
 using Kepri.Domain.DBModels;
 using Kepri.Infrastructure.DB;
 using Microsoft.AspNetCore.Authorization;

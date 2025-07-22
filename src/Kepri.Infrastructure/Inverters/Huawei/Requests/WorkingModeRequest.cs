@@ -1,12 +1,9 @@
-using Kepri.API.Models.Tables;
-using Kepri.API.Models.Tables.PVPlant;
+using System.Diagnostics.CodeAnalysis;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Infrastructure.DB;
-using Newtonsoft.Json;
 
-namespace Kepri.Domain.Inverters.Huawei;
+namespace Kepri.Infrastructure.Inverters.Huawei.Requests;
 
+[SuppressMessage("ReSharper", "RedundantSwitchExpressionArms")]
 public class WorkingModeRequest
 {
     
@@ -19,7 +16,7 @@ public class WorkingModeRequest
     List<ChargingAndDischargingTimeWindow> times){
         tasks = [
             new(
-                details.PlantCodes!,
+                details.PlantCodes,
                 inverterMode switch{
                     InverterOperationMode.TOU=>"TOU",
                     InverterOperationMode.MAXSELFCONSUMPTION=>"maximumSelfConsumption",
@@ -37,12 +34,12 @@ public class WorkingModeRequest
         ];
     }
 
-    public WorkingModeRequest(PvPlant plant, 
-    HuaweiDetail details,
-    InverterOperationMode inverterMode){
+    public WorkingModeRequest(
+        HuaweiDetail details,
+        InverterOperationMode inverterMode){
         tasks = [
             new(
-                details.PlantCodes!,
+                details.PlantCodes,
                 inverterMode switch{
                     InverterOperationMode.TOU=>"TOU",
                     InverterOperationMode.MAXSELFCONSUMPTION=>"maximumSelfConsumption",
@@ -53,19 +50,16 @@ public class WorkingModeRequest
         ];
     }
 
-    public class ChargingAndDischargingTimeWindow
+    public class ChargingAndDischargingTimeWindow(
+        string startTime,
+        string endTime,
+        string chargeOrDischarge,
+        List<int> repeat)
     {
-        public string startTime { get; set; }
-        public string endTime { get; set; }
-        public string chargeOrDischarge { get; set; }
-        public List<int> repeat { get; set; }
-
-        public ChargingAndDischargingTimeWindow(string _startTime, string _endTime, string _chargeOrDischarge,List<int> _repeat){
-            startTime = _startTime;
-            endTime=_endTime;
-            chargeOrDischarge=_chargeOrDischarge;
-            repeat = _repeat;
-        }
+        public string startTime { get; set; } = startTime;
+        public string endTime { get; set; } = endTime;
+        public string chargeOrDischarge { get; set; } = chargeOrDischarge;
+        public List<int> repeat { get; set; } = repeat;
     }
 
     public class WorkingMode
@@ -94,10 +88,9 @@ public class WorkingModeRequest
     
 }
 public enum ChargeSetting{
-        CHARGE,
-        DISCHARGE,
-        CHARGEORDISCHARGE
-    }
+    CHARGE,
+    DISCHARGE
+}
 
     public enum InverterOperationMode{
         /// <summary>
@@ -106,7 +99,7 @@ public enum ChargeSetting{
         /// </summary>
         TOU,
         /// <summary>
-        /// PV power is preferentially supplied to loads and the surplus power is used to charge batteries. 
+        /// PV power is preferentially supplied to loads, and the surplus power is used to charge batteries. 
         /// If the ESS is fully charged or is being charged at full power, the surplus PV energy is fed to the power grid. 
         /// When PV power is insufficient or no PV power can be generated at night, the ESS discharges power to loads. 
         /// This improves the self-consumption rate and energy self-sufficiency rate, and reduces electricity costs. 

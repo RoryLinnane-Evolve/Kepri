@@ -1,10 +1,4 @@
-using System;
-using System.Data.Common;
-using System.Net.Http;
-using System.Runtime.CompilerServices;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Domain.Inverters;
 using Kepri.Infrastructure.Caching;
 using Kepri.Infrastructure.DB;
 using Kepri.Infrastructure.Inverters.GenericModels;
@@ -13,7 +7,6 @@ using Kepri.Infrastructure.Inverters.Solis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Npgsql.Replication.PgOutput.Messages;
 using Quartz;
 
 namespace Kepri.Infrastructure.Inverters

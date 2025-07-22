@@ -1,38 +1,18 @@
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Inverters;
-using Kepri.Infrastructure.Extensions;
 using Kepri.Infrastructure.Inverters;
 using Kepri.Infrastructure.Inverters.Huawei;
-using Kepri.Infrastructure.Inverters.Solis;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
-using NuGet.Protocol;
 using Quartz;
-using Quartz.Util;
-using System.Text;
-
 
 namespace Kepri.Infrastructure.BackgroundJobs.Battery;
 
 
-public class HuaweiChargeDischargeJob : IJob
+public class HuaweiChargeDischargeJob(
+    ILogger<HuaweiChargeDischargeJob> logger,
+    IInverterFactory inverterFactory)
+    : IJob
 {
-    private readonly ILogger<HuaweiChargeDischargeJob> _logger;
-    private readonly HttpClient _httpClient;
-    private readonly IInverterFactory _inverterFactory;
-    public HuaweiChargeDischargeJob(
-        ILogger<HuaweiChargeDischargeJob> logger,
-        IInverterFactory inverterFactory)
-    {
-        _logger = logger;
-        HttpClientHandler handler = new()
-        {
-            ServerCertificateCustomValidationCallback = (z, x, c, v) => true
-        };
-        _httpClient = new HttpClient(handler);
-        _inverterFactory = inverterFactory;
-    }
-    
     public async Task Execute(IJobExecutionContext context)
     {
         try
@@ -48,15 +28,15 @@ public class HuaweiChargeDischargeJob : IJob
             
             var details = JsonConvert.DeserializeObject<HuaweiDetail>(detailsJson);
             var plant = JsonConvert.DeserializeObject<PvPlant>(PlantJson);
-            var inverter = (HuaweiInverter)_inverterFactory.CreateInverter(plant!, details!);
+            var inverter = (HuaweiInverter)inverterFactory.CreateInverter(plant!, details!);
 
-            inverter.SendDispatchTask(taskJson);
+            _ = inverter.SendDispatchTask(taskJson);
 
             
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error executing charge/discharge job");
+            logger.LogError(ex, "Error executing charge/discharge job");
         }
     }
 }

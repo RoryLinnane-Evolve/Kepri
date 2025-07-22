@@ -3,7 +3,7 @@ using Tensorflow;
 using Tensorflow.Keras;
 using Tensorflow.Keras.Engine;
 
-namespace Kepri.Domain.RLModels;
+namespace Kepri.ML.RLModels;
 
 public class KepriRLAgent
 {
@@ -11,13 +11,13 @@ public class KepriRLAgent
     private readonly int _stateSize = 6;
     private readonly int _actionSize = 3;
 
-    public KepriRLAgent(Parameters)
+    public KepriRLAgent()
     {
         _model = BuildModel();
     }
 
     private IModel BuildModel()
     {
-        var inputs = Keras.layers.Input(Shape: _stateSize);
+        return _model; 
     }
 }

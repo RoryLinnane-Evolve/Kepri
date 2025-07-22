@@ -1,6 +1,4 @@
-using System;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
 using Kepri.Domain.Schemas.Requests;
 using Kepri.Infrastructure.BackgroundJobs.Battery;
 using Kepri.Infrastructure.DB;
@@ -137,12 +135,12 @@ public class PvPlantService : IPvPlantService
         throw new NotImplementedException();
     }
 
-    public PVPlant GetPvPlant(Guid plantId)
+    public PvPlant GetPvPlant(Guid plantId)
     {
         throw new NotImplementedException();
     }
 
-    public IEnumerable<PVPlant> GetPvPlantsByInstallerId(Guid installerId)
+    public IEnumerable<PvPlant> GetPvPlantsByInstallerId(Guid installerId)
     {
         throw new NotImplementedException();
     }

@@ -22,6 +22,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "docker", "docker", "{F0ED7E
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.Frontend", "src\kepri-frontend\Kepri.Frontend.csproj", "{7C39F119-8BE4-4C4F-9978-953BA38A10AC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kepri.ML", "src\Kepri.ML\Kepri.ML.csproj", "{4EC41570-2357-4513-AD6A-43CA02E83F16}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -48,6 +50,10 @@ Global
 		{7C39F119-8BE4-4C4F-9978-953BA38A10AC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7C39F119-8BE4-4C4F-9978-953BA38A10AC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7C39F119-8BE4-4C4F-9978-953BA38A10AC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4EC41570-2357-4513-AD6A-43CA02E83F16}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4EC41570-2357-4513-AD6A-43CA02E83F16}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4EC41570-2357-4513-AD6A-43CA02E83F16}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4EC41570-2357-4513-AD6A-43CA02E83F16}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -58,5 +64,6 @@ Global
 		{75215663-229B-4EBC-89F5-C7C3052FEBE7} = {87F5F303-3E7F-4338-8804-6E54880A57E3}
 		{AD4A3FE1-DE1C-41A0-A0AB-36D23EF804A4} = {B18796CD-339D-476C-827C-04CB30E0612D}
 		{7C39F119-8BE4-4C4F-9978-953BA38A10AC} = {87F5F303-3E7F-4338-8804-6E54880A57E3}
+		{4EC41570-2357-4513-AD6A-43CA02E83F16} = {87F5F303-3E7F-4338-8804-6E54880A57E3}
 	EndGlobalSection
 EndGlobal

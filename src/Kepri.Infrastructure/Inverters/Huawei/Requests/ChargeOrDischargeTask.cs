@@ -1,36 +1,29 @@
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Configuration;
-using System.Diagnostics.CodeAnalysis;
-using System.Linq;
-using System.Threading.Tasks;
-using Kepri.API.Models.Tables;
-using Kepri.API.Models.Tables.PVPlant;
-using Kepri.Domain.Entities;
+using Kepri.Domain.DBModels;
 
-namespace Kepri.Domain.Inverters.Huawei;
+namespace Kepri.Infrastructure.Inverters.Huawei.Requests;
 
 public class ChargeOrDischargeTask
 {
     public List<ChargeOrDischargeTaskItem> tasks {get; private set; }
+
     /// <summary>
     /// Initiates a charge or discharge message to be sent to the inverter
     /// </summary>
     /// <param name="plant">the pv plant you would like to send the job to</param>
+    /// <param name="details">The huawei specific plant details of the plant</param>
     /// <param name="jobType">The type of the job (CHARGE, DISCHARGE, STOP)</param>
     /// <param name="minutes">The total number of minutes you would like the job to run for</param>
-    public ChargeOrDischargeTask(PVPlant plant, JobType jobType, int minutes)
+    public ChargeOrDischargeTask(PvPlant plant, HuaweiDetail details, JobType jobType, int minutes)
     {
         tasks =
         [
-            new ChargeOrDischargeTaskItem(plant, jobType, minutes),
+            new ChargeOrDischargeTaskItem(plant, details, jobType, minutes),
         ];
     }
     public ChargeOrDischargeTask(){
         tasks=new();
     }
-    
+
     public class ChargeOrDischargeTaskItem
     {
         public string plantCode { get; set; }
@@ -38,29 +31,23 @@ public class ChargeOrDischargeTask
         public int controlType { get; set; }
         public int dispatchTime { get; set; }
         public int powerDispatch { get; set; }
-        public ChargeOrDischargeTaskItem(PVPlant plant, JobType jobType, int minutes)
-        {
-            switch (jobType)
-            {
-                case JobType.STOP:
-                    this.powerDispatch = 0;
-                    break;
-                case JobType.CHARGE:
-                    this.powerDispatch = (int)(plant.BatteryChargeRate! * 1000);
-                    break;
-                case JobType.DISCHARGE:
-                    this.powerDispatch = (int)(plant.BatteryDischargeRate! * 1000);
-                    break;
-            }
-            this.plantCode = plant.PlantCodes;
-            this.dispatchTime = minutes;
-            this.controlType = 2;
-            this.dispatchSwitch = (int)jobType;
-        }
 
-        
+        public ChargeOrDischargeTaskItem(PvPlant plant, HuaweiDetail details, JobType jobType, int minutes)
+        {
+            powerDispatch = jobType switch
+            {
+                JobType.STOP => 0,
+                JobType.CHARGE => (int)(plant.BatteryChargeRateAc * 1000),
+                JobType.DISCHARGE => (int)(plant.BatteryDischargeRate * 1000),
+                _ => powerDispatch
+            };
+
+            plantCode = details.PlantCodes;
+            dispatchTime = minutes;
+            controlType = 2;
+            dispatchSwitch = (int)jobType;
+        }
     }
-    
 }
 
 public enum JobType

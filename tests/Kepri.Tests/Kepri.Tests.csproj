@@ -19,7 +19,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Kepri.Infrastructure\Kepri.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Kepri.Domain\Kepri.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Kepri.Infrastructure\Kepri.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

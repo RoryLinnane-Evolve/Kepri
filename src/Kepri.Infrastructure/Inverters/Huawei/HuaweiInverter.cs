@@ -1,51 +1,34 @@
-using System;
-using Kepri.Domain.Entities;
 using Microsoft.Extensions.Logging;
-using System.Configuration;
 using Microsoft.Extensions.Configuration;
 using Kepri.Infrastructure.Caching;
-using Kepri.Infrastructure;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using Newtonsoft.Json;
 using Kepri.Infrastructure.Inverters.GenericModels;
-using Kepri.Domain.Inverters;
-using Kepri.Domain.Inverters.Huawei;
 using Kepri.Infrastructure.Extensions;
 using NuGet.Protocol;
-using Kepri.Infrastructure.DB;
 using Kepri.Domain.DBModels;
 using Quartz;
 using Kepri.Infrastructure.BackgroundJobs.Battery;
-using NuGet.Packaging;
-using Microsoft.AspNetCore.DataProtection.KeyManagement.Internal;
-using System.Linq.Expressions;
+using Kepri.Infrastructure.Inverters.Huawei.Requests;
 
 namespace Kepri.Infrastructure.Inverters.Huawei;
 
-public class HuaweiInverter : BaseInverter, IInverter
+public class HuaweiInverter(
+    PvPlant basePlant,
+    IRedisCacheService cache,
+    ILogger logger,
+    IConfiguration configuration,
+    IHttpClientFactory httpClientFactory,
+    IScheduler scheduler,
+    HuaweiDetail details)
+    : BaseInverter(basePlant,
+        cache,
+        logger,
+        configuration,
+        httpClientFactory), IInverter
 {
-    public  HuaweiDetail _details { get; private set; }
-    private IScheduler _scheduler;
-    public HuaweiInverter(
-        PvPlant basePlant, 
-        IRedisCacheService cache, 
-        ILogger logger,
-        IConfiguration configuration,
-        IHttpClientFactory httpClientFactory,
-        IScheduler scheduler,
-        HuaweiDetail details) 
-        : base(
-            basePlant,
-            cache,
-            logger,
-            configuration,
-            httpClientFactory
-        )
-        {
-        _details = details;
-        _scheduler=scheduler;
-    }
+    public HuaweiDetail _details { get; set; } = details;
 
     public override async Task<double> GetCurrentSoc()
     {
@@ -63,12 +46,12 @@ public class HuaweiInverter : BaseInverter, IInverter
         RealtimeAnalyticsV7Response? analytics = JsonConvert.DeserializeObject<RealtimeAnalyticsV7Response>(result.Content.ReadAsStringAsync().Result);
 
         if (analytics is not null)
-            return analytics.data[0].dataItemMap.batterySOC * (double)BasePlant.BatteryCapacity! / 100;
+            return analytics.data[0].dataItemMap.batterySOC * BasePlant.BatteryCapacity / 100;
         else
             return -1;
     }
 
-    public async override Task<RealtimeDatum> GetRealTimeData()
+    public override async Task<RealtimeDatum> GetRealTimeData()
     {
         _logger.LogInformation($"Analytics collecttion starting for {BasePlant.Id}: {BasePlant.Name}...");
         RealtimeDatum dataToInsert;
@@ -138,12 +121,7 @@ public class HuaweiInverter : BaseInverter, IInverter
         {
             string json = await result.Content.ReadAsStringAsync();
             var data = JsonConvert.DeserializeObject<RealtimeAnalyticsV6Response>(json)!;
-            if (data is not null)
-                dataToInsert.DayIncome = data.data[0].dataItemMap.day_income;
-            else
-            {
-                _logger.LogError("Error deserializing the realtime analytics from V6 inverter api");
-            }
+            dataToInsert.DayIncome = data.data[0].dataItemMap.day_income;
         }
         else
         {
@@ -158,10 +136,8 @@ public class HuaweiInverter : BaseInverter, IInverter
     {
         try{
             var nightlyTasks = (await GetNightlyTasks()).ToHuaweiDispatch(BasePlant,_details);
-            WorkingModeRequest workingMode = new(BasePlant, _details, InverterOperationMode.THIRDPARTYDISPATCH);
-
-            string key = $"XSRF_{BasePlant.Id}";
-
+            WorkingModeRequest workingMode = new(_details, InverterOperationMode.THIRDPARTYDISPATCH);
+            
             string XSRFTOKEN = GetInverterToken();
             StringContent content = new StringContent(workingMode.ToJson(), Encoding.UTF8, "application/json");
             content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
@@ -208,7 +184,7 @@ public class HuaweiInverter : BaseInverter, IInverter
                     .WithIdentity($"{BasePlant.Id} : {Guid.NewGuid()}", "HUAWEI_BATTERY_CONTROL_TRIGGERS")
                     .StartAt(task.startTime)
                     .Build();
-                await _scheduler.ScheduleJob(job,trigger);
+                await scheduler.ScheduleJob(job,trigger);
             }
             
         } catch (Exception ex){
@@ -232,8 +208,8 @@ public class HuaweiInverter : BaseInverter, IInverter
             content.Headers.Add("XSRF-TOKEN", XSRFTOKEN);
 
             var result = await _httpClient.PostAsync(
-                $"http://{_details!.IpAddress.DecryptSecret()}:27200/rest/openapi/pvms/nbi/v1/control/battery/battery-dispatch/async-task",
-                content 
+                $"http://{_details.IpAddress.DecryptSecret()}:27200/rest/openapi/pvms/nbi/v1/control/battery/battery-dispatch/async-task",
+                content
                 );
 
             _logger.LogInformation("Response from Job: {response}", await result.Content.ReadAsStringAsync());
@@ -272,12 +248,12 @@ public class HuaweiInverter : BaseInverter, IInverter
     /// Gets the inverter XSRF token from cache or the huawei portal.
     /// </summary>
     /// <returns>The inverters XSRF TOKEN, valid for an hour or so.</returns>
-    public string GetInverterToken()
+    private string GetInverterToken()
     {
         try{
-            string token;
+            string? token;
             string key = $"XSRF_{BasePlant.Id}";
-            token = _cache.GetData<string>(key)!;
+            token = _cache.GetData<string>(key);
             if (token is not null)
             {
                 return token;
@@ -290,14 +266,18 @@ public class HuaweiInverter : BaseInverter, IInverter
 
             if (response.IsSuccessStatusCode)
             {
-                IEnumerable<string> tokens;
-                response.Headers.TryGetValues("xsrf-token", out tokens!);
-                if(tokens is null)
+                response.Headers.TryGetValues("xsrf-token", out IEnumerable<string>? tokens);
+                if (tokens != null)
                 {
-                    _logger.LogError("Could not retrieve Inverter token for huawei inverter of plant Id: {plantId}", BasePlant.Id);
-                    return "NO-TOKEN";
+                    var enumerable = tokens as string[] ?? tokens.ToArray();
+                    if(enumerable.IsNullOrEmpty())
+                    {
+                        _logger.LogError("Could not retrieve Inverter token for huawei inverter of plant Id: {plantId}", BasePlant.Id);
+                        return "NO-TOKEN";
+                    }
+                    token = enumerable.First();
                 }
-                token = tokens.First();
+
                 return token;
             }
             else

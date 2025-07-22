@@ -1,19 +1,4 @@
-using Microsoft.EntityFrameworkCore;
-using Kepri.API.Models;
-using System.Security.Claims;
-using Microsoft.IdentityModel.Tokens;
-using System.Text;
-using Supabase;
-using Microsoft.Extensions.Logging;
-using Npgsql;
-using System.Data;
-using Kepri.Infrastructure.Caching;
-using Microsoft.AspNetCore.Authorization;
-using Kepri.API.Services.Inverter;
-
-using Quartz;
 using Kepri.Infrastructure.Extensions;
-using Microsoft.AspNetCore.Http.HttpResults;
 
 try
 {

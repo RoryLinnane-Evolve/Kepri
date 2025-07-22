@@ -1,16 +1,6 @@
-using System.Configuration;
-using System.Net.WebSockets;
-using System.Security.Claims;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-using System.Threading.Tasks;
-using Kepri.API.Models.Tables;
-using Kepri.API.Models.Tables.PVPlant;
+
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Domain.Inverters;
 using Kepri.Domain.Schemas.Requests;
-using Kepri.Infrastructure.BackgroundJobs.Battery;
 using Kepri.Infrastructure.DB;
 using Kepri.Infrastructure.Extensions;
 using Kepri.Infrastructure.Inverters;
@@ -18,46 +8,27 @@ using Kepri.Infrastructure.Services.PvPlants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Internal;
-using Microsoft.IdentityModel.Tokens;
-using NuGet.Protocol;
 using Quartz;
-using Solcast.Models;
-using Supabase;
-using static Kepri.Infrastructure.Utils;
 
 namespace Kepri.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    public class PVPlantController : ControllerBase
+    public class PVPlantController(
+        ILogger<PVPlantController> logger,
+        IConfiguration configuration,
+        KepriDBContext dbContext,
+        IInverterFactory inverterFactory,
+        QuartzDbContext quartzDbContext,
+        IScheduler scheduler,
+        IPvPlantService pvPlantService)
+        : ControllerBase
     {
-        private readonly ILogger<PVPlantController> _logger;
-        private readonly HttpClient _httpClient;
-        private readonly IConfiguration _configuration;
-        private readonly KepriDBContext _dbContext;
-        private readonly IInverterFactory _inverterFactory;
-        private readonly QuartzDbContext _quartxDbContext;
-        private readonly IScheduler _scheduler;
-        private readonly IPvPlantService _pvPlantService;
-        public PVPlantController(
-            ILogger<PVPlantController> logger, 
-            IConfiguration configuration, 
-            KepriDBContext dbContext, 
-            IInverterFactory inverterFactory,
-            QuartzDbContext quartzDbContext,
-            IScheduler scheduler,
-            IPvPlantService pvPlantService)
-        {
-            _logger = logger;
-            _configuration = configuration;
-            _httpClient = new HttpClient();
-            _dbContext = dbContext;
-            _inverterFactory = inverterFactory;
-            _quartxDbContext = quartzDbContext;
-            _scheduler=scheduler;
-            _pvPlantService = pvPlantService;
-        }
+        private readonly HttpClient _httpClient = new();
+        private readonly IConfiguration _configuration = configuration;
+        private readonly IInverterFactory _inverterFactory = inverterFactory;
+        private readonly QuartzDbContext _quartxDbContext = quartzDbContext;
+        private readonly IScheduler _scheduler = scheduler;
 
         /// <summary>
         /// Gets a plant by the plant Id
@@ -70,14 +41,14 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _dbContext.PvPlants.Where(
-                    x=>x.Id == new Guid(plant_id) && 
+                var response = await dbContext.PvPlants.Where(
+                    x=>x.Id == new Guid(plant_id) 
                 ).FirstOrDefaultAsync();
                 return Results.Ok(response);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -94,14 +65,14 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _dbContext.PvPlants.Where(
+                var response = await dbContext.PvPlants.Where(
                     x=>x.InstallerId == new Guid(installer_id)
                 ).ToListAsync();
                 return Results.Ok(response);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -120,12 +91,12 @@ namespace Kepri.API.Controllers
                 if (plant.IsNull())
                     return Results.BadRequest("There were null fields in your request. Please check all required fields.");
                 
-                await _pvPlantService.CreatePvPlant(plant);
-        
+                await pvPlantService.CreatePvPlant(plant);
+                return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error creating PV Plant: {Message}", ex.Message);
+                logger.LogError(ex, "Error creating PV Plant: {Message}", ex.Message);
                 return Results.Problem("An error occurred while creating the PV plant: " + ex.Message);
             }
         }
@@ -141,14 +112,14 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                _dbContext.Update((PvPlant)plant);
+                dbContext.Update((PvPlant)plant);
                 switch (plant.InverterTypeId)
                 {
                     case 1:
                         if (plant.HuaweiDetails!.IsNull())
                             break;
 
-                        _dbContext.Update(new HuaweiDetail()
+                        dbContext.Update(new HuaweiDetail()
                         {
                             Id = plant.Id,
                             SystemCode = plant.HuaweiDetails.SystemCode,
@@ -159,7 +130,7 @@ namespace Kepri.API.Controllers
                         if (plant.SolisDetails!.IsNull())
                             break;
 
-                        _dbContext.Update(new SolisDetail()
+                        dbContext.Update(new SolisDetail()
                         {
                             Id = plant.Id,
                             SolisApiKey = plant.SolisDetails.SolisApiKey.EncryptSecret(),
@@ -170,12 +141,12 @@ namespace Kepri.API.Controllers
                         break;
                 }
 
-                _ = _dbContext.SaveChangesAsync();
+                _ = dbContext.SaveChangesAsync();
                 return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -191,15 +162,15 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                await _dbContext.PvPlants.Where(
+                await dbContext.PvPlants.Where(
                     x=>x.Id == new Guid(plant_id)
                 ).ExecuteDeleteAsync();
-                _dbContext.SaveChanges();
+                dbContext.SaveChanges();
                 return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }

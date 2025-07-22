@@ -1,9 +1,6 @@
-using System;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Infrastructure.DB;
 
-namespace Kepri.Infrastructure.Inverters;
+namespace Kepri.Infrastructure.Inverters.GenericModels;
 
 public interface IInverter
 {

@@ -1,9 +1,9 @@
-using Kepri.Domain.Inverters;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 using Microsoft.Extensions.Logging;
 using Kepri.Infrastructure.Inverters;
 using Kepri.Infrastructure.DB;
+using Kepri.Infrastructure.Inverters.GenericModels;
 
 namespace Kepri.Infrastructure.BackgroundJobs.Battery;
 

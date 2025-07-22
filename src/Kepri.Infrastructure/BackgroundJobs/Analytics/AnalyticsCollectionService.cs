@@ -1,5 +1,4 @@
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Inverters;
 using Kepri.Infrastructure.Caching;
 using Kepri.Infrastructure.DB;
 using Kepri.Infrastructure.Inverters;
@@ -9,7 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Supabase;
 
-namespace Kepri.API.Services.Inverter
+namespace Kepri.Infrastructure.BackgroundJobs.Analytics
 {
     public class AnalyticsCollectionService : IHostedService, IDisposable
     {

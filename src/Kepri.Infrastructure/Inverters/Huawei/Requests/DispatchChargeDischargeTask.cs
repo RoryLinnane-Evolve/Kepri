@@ -1,11 +1,8 @@
-using Kepri.API.Models.Tables;
-using Kepri.API.Models.Tables.PVPlant;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
 using Kepri.Infrastructure.Inverters.GenericModels;
 using Newtonsoft.Json;
 
-namespace Kepri.Domain.Inverters.Huawei;
+namespace Kepri.Infrastructure.Inverters.Huawei.Requests;
 
 
 public class DispatchChargeDischargeTask{
@@ -20,10 +17,10 @@ public class DispatchChargeDischargeTask{
         batteryDn = details.BatteryDeviceNumber;
         switch(jobType){
             case EJobType.CHARGE:
-                dispatchPower=(int)plant.BatteryChargeRateAc!*1000;
+                dispatchPower=(int)plant.BatteryChargeRateAc*1000;
                 break;
             case EJobType.DISCHARGE:
-                dispatchPower = (int)plant.BatteryDischargeRate!*1000;
+                dispatchPower = (int)plant.BatteryDischargeRate*1000;
                 break;
         }   
         startTime = _startTime;

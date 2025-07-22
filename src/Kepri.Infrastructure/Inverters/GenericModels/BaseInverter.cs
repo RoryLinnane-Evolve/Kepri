@@ -1,17 +1,9 @@
-using System;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Domain.Inverters;
 using Kepri.Infrastructure.Caching;
-using Kepri.Infrastructure.DB;
 using Kepri.Infrastructure.Extensions;
-using Kepri.Infrastructure.Inverters.Huawei;
 using Kepri.Infrastructure.Solcast;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json;
 
 namespace Kepri.Infrastructure.Inverters.GenericModels;
@@ -24,7 +16,8 @@ public abstract class BaseInverter : IInverter
     protected readonly ILogger _logger;
     protected readonly IRedisCacheService _cache;
     protected readonly IConfiguration _configuration;
-    public BaseInverter(
+
+    protected BaseInverter(
         PvPlant plant,
         IRedisCacheService cache,
         ILogger logger,

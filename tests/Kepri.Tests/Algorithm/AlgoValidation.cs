@@ -1,11 +1,10 @@
 ﻿using System.Threading.Tasks;
-using Kepri.Domain.Inverters.Huawei;
 using Kepri.Infrastructure.Inverters.GenericModels;
 using Kepri.Tests.Mocks;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Xunit.Abstractions;
 
-namespace Kepri.Tests;
+namespace Kepri.Tests.Algorithm;
 
 public class AlgoValidation
 {

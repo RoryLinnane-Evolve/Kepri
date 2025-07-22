@@ -1,9 +1,9 @@
 using System;
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Inverters.Huawei;
 using Kepri.Infrastructure.Inverters.GenericModels;
+using Kepri.Infrastructure.Inverters.Huawei.Requests;
 using Kepri.Infrastructure.Inverters.Solis.Requests;
-using static Kepri.Domain.Inverters.Huawei.WorkingModeRequest;
+using static Kepri.Infrastructure.Inverters.Huawei.Requests.WorkingModeRequest;
 
 namespace Kepri.Infrastructure.Extensions;
 

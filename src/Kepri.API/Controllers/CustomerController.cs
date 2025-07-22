@@ -1,32 +1,17 @@
 using System.Data;
 using System.Security.Claims;
 using Dapper;
-using Kepri.API.Models.Tables;
-using Kepri.Domain.Entities;
+using Kepri.Domain.DBModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
-using NuGet.Protocol;
-using Solcast.Models;
-using Supabase;
-
 
 namespace Kepri.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    public class CustomerController : ControllerBase
+    public class CustomerController(ILogger<CustomerController> logger, IDbConnection dbConnection)
+        : ControllerBase
     {
-        private readonly ILogger<CustomerController> _logger;
-        private readonly IDbConnection _dbConnection;
-        private readonly Supabase.Client _supabase;
-        public CustomerController(ILogger<CustomerController> logger, IDbConnection dbConnection, Client supabase)
-        {
-            _logger = logger;
-            _dbConnection = dbConnection;
-            _supabase = supabase;
-        }
-
         /// <summary>
         /// Gets a customer by the customers id
         /// </summary>
@@ -38,10 +23,10 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var result = await _dbConnection.QueryAsync(
+                var result = await dbConnection.QueryAsync(
                     @"SELECT * FROM auth.users 
                     JOIN customers ON auth.users.id = customers.id 
-                    WHERE auth.users.id=@id", 
+                    WHERE auth.users.id=@id",
                     new { 
                         id = new Guid(customer_id) 
                     }
@@ -51,7 +36,7 @@ namespace Kepri.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message, "Error when selecting the customer from the database.");
+                logger.LogError("Error when selecting the customer from the database.\nError: {0}", ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -62,7 +47,7 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var result = await _dbConnection.QueryAsync(
+                var result = await dbConnection.QueryAsync(
                     @"SELECT * FROM auth.users 
                     JOIN customers ON auth.users.id = customers.id 
                     WHERE auth.users.id=@id",
@@ -75,7 +60,7 @@ namespace Kepri.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -91,12 +76,12 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _dbConnection.QueryAsync("SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id");
+                var response = await dbConnection.QueryAsync("SELECT * FROM auth.users JOIN customers ON auth.users.id = customers.id");
                 return Results.Ok(response);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -104,47 +89,26 @@ namespace Kepri.API.Controllers
         /// <summary>
         /// Inserts a new User with the customer data too
         /// </summary>
-        /// <param name="new_customer"></param>
         /// <returns></returns>
         [HttpPost]
         [Authorize]
-        public async Task<IResult> Post([FromBody] CreateCustomerRequest new_customer)
+        public IResult Post()
         {
             try
             {
-                var session = await _supabase.Auth.SignUp(new_customer.Email, new_customer.Password);
-
-                if (session!.User!.Id is not null)
-                {
-                    await _supabase.From<Customer>().Insert(new Customer()
-                    {
-                        Id = session.User.Id,
-                        Name = new_customer.Name,
-                        CreatedAt = DateTime.Now
-                    });
-                    _dbConnection.Query("INSERT INTO user_roles VALUES(@userId, 1)", new
-                    {
-                        userId = session.User.Id
-                    });
-                }
-                else
-                {
-                    return Results.Problem(session.ToJson());
-                }
-
-                return Results.Ok(new { userId = session.User.Id });
+                return Results.Ok(new { userId = "session.User.Id" });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
 
         /// <summary>
-        /// Updates a plant in the database
+        /// Updates a customer in the database
         /// </summary>
-        /// <param name="plant"></param>
+        /// <param name="customer"></param>
         /// <returns></returns>
         [HttpPut]
         [Authorize]
@@ -152,33 +116,44 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var response = await _supabase.From<Customer>().Update(customer);
-                return Results.Ok(response.Models.FirstOrDefault().ToJson());
+                var result = await dbConnection.ExecuteAsync(
+                    "UPDATE customers SET name = @name, phone = @phone WHERE id = @id",
+                    new { 
+                        id = customer.Id,
+                        name = customer.Name,
+                    }
+                );
+
+                if (result == 0)
+                {
+                    return Results.NotFound();
+                }
+
+                return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
 
         /// <summary>
-        /// Deletes a plant from the database ***WARNING. THIS DELETES ALL INSTALLS AND PLANTS RELATED TO THIS USER***
+        /// Deletes a customer from the database ***WARNING. THIS DELETES ALL INSTALLS AND PLANTS RELATED TO THIS USER***
         /// </summary>
         /// <param name="customer_id"></param>
         /// <returns></returns>
         [HttpDelete]
         [Authorize]
-        public async Task<IResult> Delete(string customer_id)
+        public IResult Delete(string customer_id)
         {
             try
             {
-                await _supabase.From<Customer>().Where(x => x.Id == customer_id).Delete();
                 return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }

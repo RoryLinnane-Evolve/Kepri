@@ -1,5 +1,4 @@
 using System;
-using Kepri.Domain.Inverters;
 
 namespace Kepri.Infrastructure.Inverters.GenericModels;
 

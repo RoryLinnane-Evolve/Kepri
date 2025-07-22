@@ -1,10 +1,9 @@
 using System;
 using System.Runtime.ConstrainedExecution;
-using Kepri.Domain.Schemas.Requests;
 
-namespace Kepri.Domain.RLModels;
+namespace Kepri.ML.RLModels;
 
-public sealed class RLModelInput
+public sealed class RLModelInput(ElectricityRateTimeslot[] electricityPrices, SolarForecastTimeslot[] solarForecast)
 {
     public float InverterCapacityAc { get; set; }
     public float PanelsCapacityDc { get; set; }
@@ -12,14 +11,8 @@ public sealed class RLModelInput
     public float BatteryChargeRateAc { get; set; }
     public float BatteryChargeRateDc { get; set; }
     public float BatteryDischargeRate { get; set; }
-    public ElectricityRateTimeslot[] ElectricityPrices { get; set; }
-    public SolarForecastTimeslot[] SolarForecast { get; set; }
-
-    public RLModelInput(ElectricityRateTimeslot[] electricityPrices, SolarForecastTimeslot[] solarForecast)
-    {
-        ElectricityPrices = electricityPrices;
-        SolarForecast = solarForecast;
-    }
+    public ElectricityRateTimeslot[] ElectricityPrices { get; set; } = electricityPrices;
+    public SolarForecastTimeslot[] SolarForecast { get; set; } = solarForecast;
 }
 
 public sealed class ElectricityRateTimeslot

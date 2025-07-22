@@ -1,7 +1,4 @@
 using Kepri.Domain.DBModels;
-using Kepri.Domain.Entities;
-using Kepri.Infrastructure.DB;
-using Kepri.Infrastructure.Inverters;
 using Kepri.Infrastructure.Inverters.GenericModels;
 
 namespace Kepri.Infrastructure.Inverters

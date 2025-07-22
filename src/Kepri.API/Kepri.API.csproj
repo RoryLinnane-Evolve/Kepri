@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>a9b5e6cb-6047-4116-972c-e783b48ad0da</UserSecretsId>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
   </PropertyGroup>
   <PropertyGroup>
     <TrimUnusedDependencies>true</TrimUnusedDependencies>
@@ -39,6 +40,12 @@
   <ItemGroup>
     <ProjectReference Include="../Kepri.Domain/Kepri.Domain.csproj" />
     <ProjectReference Include="..\Kepri.Infrastructure\Kepri.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\.dockerignore">
+      <Link>.dockerignore</Link>
+    </Content>
   </ItemGroup>
 
 </Project>

@@ -1,10 +1,6 @@
-using System;
 using System.Data;
-using System.Security.Claims;
 using System.Text;
-using Kepri.API.Models;
-using Kepri.API.Services.Inverter;
-using Kepri.Domain.Inverters;
+using Kepri.Infrastructure.BackgroundJobs.Analytics;
 using Kepri.Infrastructure.BackgroundJobs.Battery;
 using Kepri.Infrastructure.Caching;
 using Kepri.Infrastructure.DB;
@@ -15,12 +11,10 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Quartz;
 using Quartz.Impl.AdoJobStore;
-using Supabase;
 
 namespace Kepri.Infrastructure.Extensions;
 

@@ -1,0 +1,15 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <Reference Include="Tensorflow.Binding">
+        <HintPath>..\..\..\..\.nuget\packages\tensorflow.net\0.150.0\lib\net6.0\Tensorflow.Binding.dll</HintPath>
+      </Reference>
+    </ItemGroup>
+
+</Project>

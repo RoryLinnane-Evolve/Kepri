@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kepri.Domain\Kepri.Domain.csproj" />
     <ProjectReference Include="..\..\src\Kepri.Infrastructure\Kepri.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Kepri.ML\Kepri.ML.csproj" />
   </ItemGroup>
 
 </Project>

@@ -9,8 +9,5 @@
         <Content Include="**/*" Exclude="node_modules/**;build/**;.next/**;obj/**;bin/**">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="..\..\.dockerignore">
-          <Link>.dockerignore</Link>
-        </Content>
     </ItemGroup>
 </Project>

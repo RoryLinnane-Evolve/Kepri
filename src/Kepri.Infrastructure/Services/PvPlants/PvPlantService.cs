@@ -19,7 +19,6 @@ public class PvPlantService : IPvPlantService
     private readonly IConfiguration _configuration;
     private readonly KepriDBContext _dbContext;
     private readonly IInverterFactory _inverterFactory;
-    private readonly QuartzDbContext _quartzDbContext;
     private readonly IScheduler _scheduler;
     private readonly IGeoApifyService _geoApifyService;
     public PvPlantService(
@@ -27,7 +26,6 @@ public class PvPlantService : IPvPlantService
         IConfiguration configuration, 
         KepriDBContext dbContext, 
         IInverterFactory inverterFactory,
-        QuartzDbContext quartzDbContext,
         IScheduler scheduler,
         IGeoApifyService geoApifyService)
     {
@@ -36,7 +34,6 @@ public class PvPlantService : IPvPlantService
         _httpClient = new HttpClient();
         _dbContext = dbContext;
         _inverterFactory = inverterFactory;
-        _quartzDbContext = quartzDbContext;
         _scheduler=scheduler;
         _geoApifyService = geoApifyService;
     }
@@ -104,28 +101,25 @@ public class PvPlantService : IPvPlantService
         //turns the night rate start time to a cron expression
         var cronExpression = Utils.ToCronExpression(plant.NightRateStart);
         
-        //fetches the triggers from the database
-        var triggers = _quartzDbContext.QrtzCronTriggers.Where(x=>x.CronExpression==cronExpression);
-
         // if a trigger doesn't exist for this specific time, then add a new trigger for it.
-        if(triggers.IsNullOrEmpty()){
-            var job = JobBuilder.Create<ChargingPlannerJob>()
-            .WithIdentity("night-charging")
-            .Build();
-
-            var trigger = TriggerBuilder.Create()
-                .WithIdentity($"night-charging-trigger")
-                .StartNow()
-                .WithSchedule(
-                    CronScheduleBuilder.DailyAtHourAndMinute(
-                        newPlant.NightRateStart.Hour, 
-                        newPlant.NightRateStart.Minute
-                    )
-                )
-            .Build();
-
-            await _scheduler.ScheduleJob(job,trigger);
-        }
+        // if(triggers.IsNullOrEmpty()){
+        //     var job = JobBuilder.Create<ChargingPlannerJob>()
+        //     .WithIdentity("night-charging")
+        //     .Build();
+        //
+        //     var trigger = TriggerBuilder.Create()
+        //         .WithIdentity($"night-charging-trigger")
+        //         .StartNow()
+        //         .WithSchedule(
+        //             CronScheduleBuilder.DailyAtHourAndMinute(
+        //                 newPlant.NightRateStart.Hour, 
+        //                 newPlant.NightRateStart.Minute
+        //             )
+        //         )
+        //     .Build();
+        //
+        //     await _scheduler.ScheduleJob(job,trigger);
+        // }
 
         return newPlant;
     }

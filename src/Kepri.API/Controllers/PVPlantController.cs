@@ -19,7 +19,6 @@ namespace Kepri.API.Controllers
         IConfiguration configuration,
         KepriDBContext dbContext,
         IInverterFactory inverterFactory,
-        QuartzDbContext quartzDbContext,
         IScheduler scheduler,
         IPvPlantService pvPlantService)
         : ControllerBase
@@ -27,7 +26,6 @@ namespace Kepri.API.Controllers
         private readonly HttpClient _httpClient = new();
         private readonly IConfiguration _configuration = configuration;
         private readonly IInverterFactory _inverterFactory = inverterFactory;
-        private readonly QuartzDbContext _quartxDbContext = quartzDbContext;
         private readonly IScheduler _scheduler = scheduler;
 
         /// <summary>

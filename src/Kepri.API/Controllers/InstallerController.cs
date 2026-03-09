@@ -10,17 +10,8 @@ namespace Kepri.API.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    public class InstallerController : ControllerBase
-    {
-        private readonly ILogger<InstallerController> _logger;
-        private readonly KepriDBContext _dbContext;
-
-        public InstallerController(ILogger<InstallerController> logger, KepriDBContext dbContext)
-        {
-            _logger = logger;
-            _dbContext = dbContext;
-        }
-
+    public class InstallerController(ILogger<InstallerController> logger, KepriDBContext dbContext)
+        : ControllerBase {
         /// <summary>
         /// Gets an installer by the installer's ID
         /// </summary>
@@ -30,9 +21,9 @@ namespace Kepri.API.Controllers
         [Authorize]
         public async Task<IResult> Get(string installer_id)
         {
-            try
-            {
-                var installer = await _dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
+            try {
+                var result = dbContext.Roles.Where(x => x.Id == 1).Select(x => x.Name).ToList();
+                var installer = await dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
                 if (installer == null)
                 {
                     return Results.NotFound("Installer not found.");
@@ -41,7 +32,7 @@ namespace Kepri.API.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -57,12 +48,12 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var installers = await _dbContext.Installers.ToListAsync();
+                var installers = await dbContext.Installers.ToListAsync();
                 return Results.Ok(installers);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -78,13 +69,13 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                await _dbContext.Installers.AddAsync(new_installer);
-                await _dbContext.SaveChangesAsync();
+                await dbContext.Installers.AddAsync(new_installer);
+                await dbContext.SaveChangesAsync();
                 return Results.Ok(new_installer);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.BadRequest(ex.Message);
             }
         }
@@ -100,13 +91,13 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                _dbContext.Installers.Update(installer);
-                await _dbContext.SaveChangesAsync();
+                dbContext.Installers.Update(installer);
+                await dbContext.SaveChangesAsync();
                 return Results.Ok(installer);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }
@@ -122,19 +113,19 @@ namespace Kepri.API.Controllers
         {
             try
             {
-                var installer = await _dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
+                var installer = await dbContext.Installers.FirstOrDefaultAsync(i => i.Id == new Guid(installer_id));
                 if (installer == null)
                 {
                     return Results.NotFound("Installer not found.");
                 }
 
-                _dbContext.Installers.Remove(installer);
-                await _dbContext.SaveChangesAsync();
+                dbContext.Installers.Remove(installer);
+                await dbContext.SaveChangesAsync();
                 return Results.Ok();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex.Message);
+                logger.LogError(ex.Message);
                 return Results.Problem(ex.Message);
             }
         }

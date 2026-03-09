@@ -1,10 +1,10 @@
+using System.Data;
+using System.Security.Claims;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
-using System;
-using System.Data;
-using System.Security.Claims;
-using System.Threading.Tasks;
+
+namespace Kepri.Infrastructure.Auth;
 
 public class RoleAuthorizationHandler : AuthorizationHandler<RoleRequirement>
 {

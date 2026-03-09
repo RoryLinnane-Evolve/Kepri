@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text;
+using Kepri.Infrastructure.Auth;
 using Kepri.Infrastructure.BackgroundJobs.Analytics;
 using Kepri.Infrastructure.BackgroundJobs.Battery;
 using Kepri.Infrastructure.Caching;
@@ -30,10 +31,8 @@ public static class ServiceCollectionExtensions
         });
 
         // Adds the factory for the inverter httpclients to bypass the ssl error
-        builder.Services.AddHttpClient("InverterClient").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler()
-        {
-            ServerCertificateCustomValidationCallback = (z, x, c, v) =>
-            {
+        builder.Services.AddHttpClient("InverterClient").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler() {
+            ServerCertificateCustomValidationCallback = (z, x, c, v) => {
                 return true;
             }
         });
@@ -63,47 +62,9 @@ public static class ServiceCollectionExtensions
                 )
             )
         );
-    
-        //Adding the Efcore dbcontext for quartz
-        builder.Services.AddDbContext<QuartzDbContext>(options =>
-            options.UseNpgsql(
-                builder.Configuration.GetConnectionString("DefaultConnection"),
-                npgsqlOptions => npgsqlOptions.EnableRetryOnFailure(
-                    maxRetryCount: 5,
-                    maxRetryDelay: TimeSpan.FromSeconds(30),
-                    errorCodesToAdd: null
-                )
-            )
-        );
 
         //adds a db connection in case you need to run raw sql
         builder.Services.AddScoped<IDbConnection>(provider => new NpgsqlConnection(builder.Configuration.GetConnectionString("DefaultConnection")));
-
-        builder.Services.AddQuartz(q =>
-        {
-            q.UseSimpleTypeLoader();
-
-            q.UsePersistentStore(c => {
-                c.UsePostgres(postgresOptions=>{
-                    postgresOptions.UseDriverDelegate<PostgreSQLDelegate>();
-                    postgresOptions.ConnectionString = builder.Configuration.GetConnectionString("DefaultConnection")!;
-                    postgresOptions.TablePrefix = "qrtz_";
-                });
-                c.UseNewtonsoftJsonSerializer();
-            });
-        });
-
-        builder.Services.AddQuartzHostedService(options =>
-        {
-            options.WaitForJobsToComplete = true;
-        });
-
-        builder.Services.AddSingleton(provider =>
-        {
-            var schedulerFactory = provider.GetRequiredService<ISchedulerFactory>();
-            return schedulerFactory.GetScheduler().Result;
-        });
-
 
         // Register HttpClientFactory
         builder.Services.AddScoped<IInverterFactory, InverterFactory>();
@@ -114,20 +75,5 @@ public static class ServiceCollectionExtensions
             options.AddPolicy("admin", policy => policy.Requirements.Add(new RoleRequirement(3)));
             options.AddPolicy("installer", policy => policy.Requirements.Add(new RoleRequirement(2)));
         });
-
-        var bytes = Encoding.UTF8.GetBytes(builder.Configuration["Authentication:JwtSecret"]!);
-
-        // Adding bearer auth to the API
-        builder.Services.AddAuthentication().AddJwtBearer(options =>
-        {
-            options.TokenValidationParameters = new TokenValidationParameters()
-            {
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = new SymmetricSecurityKey(bytes),
-                ValidAudience = builder.Configuration["Authentication:ValidAudience"],
-                ValidIssuer = builder.Configuration["Authentication:ValidIssuer"]
-            };
-        });
-        builder.Services.AddHostedService<QuartzJobInitializerService>();
     }
 }

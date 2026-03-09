@@ -91,6 +91,14 @@ Update the configuration in `appsettings.Development.json`:
   },
   "Geoapify": {
     "ApiKey": "your-geoapify-api-key"
+  },
+  "CianLogin": {
+    "userName": "your-username",
+    "systemCode": "your-system-code"
+  },
+  "Crypto": {
+    "Key": "your-32-byte-base64-key",
+    "IV": "your-16-byte-base64-iv"
   }
 }
 ```
